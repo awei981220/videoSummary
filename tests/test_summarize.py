@@ -233,9 +233,12 @@ class TestM2Summarize(unittest.TestCase):
         chat = ChatRecorder()
         self._run(chat)
         self.assertEqual(len(chat.map_prompts), 5)  # 13200 字符 → 5 片
-        self.assertIn("[00:00:10]", chat.map_prompts[0])  # 片内每句带时间戳
-        self.assertIn("第 1 / 5 片", chat.map_prompts[0])
-        self.assertIn("第 5 / 5 片", chat.map_prompts[4])
+        # map 默认 4 线程并行，map_prompts 记录顺序是线程唤醒序，不保证按片序；
+        # 按提示词内嵌片序号排序后再断言（ChatRecorder 也靠该序号而非调用顺序标记）。
+        ordered = sorted(chat.map_prompts, key=lambda p: int(re.search(r"第 (\d+) /", p).group(1)))
+        self.assertIn("[00:00:10]", ordered[0])  # 片内每句带时间戳
+        self.assertIn("第 1 / 5 片", ordered[0])
+        self.assertIn("第 5 / 5 片", ordered[4])
         self.assertEqual(len(chat.reduce_prompts), 1)
         self.assertIn("fixture", chat.reduce_prompts[0])  # title（文件名 stem）
         self.assertIn("片纪要", chat.reduce_prompts[0])  # partials 汇入
