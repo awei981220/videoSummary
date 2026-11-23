@@ -113,9 +113,10 @@ class MockSummarizer:
 class ChatRecorder:
     """chat_fn 工厂：区分 map/reduce 提示词，支持失败注入与并发观测。"""
 
-    def __init__(self, fail_on_slice: int | None = None, slow: float = 0.0):
-        self.fail_on_slice = fail_on_slice  # 片序号（1 起），map 该片时抛异常
+    def __init__(self, fail_on_slice: int | None = None, slow: float = 0.0, reduce_md: str | None = None):
+        self.fail_on_slice = fail_on_slice  # 片序号（1 起），map 该片时抛异常（立即，不经过 slow）
         self.slow = slow
+        self.reduce_md = reduce_md
         self.map_prompts: list[str] = []
         self.reduce_prompts: list[str] = []
         self._lock = threading.Lock()
@@ -127,14 +128,15 @@ class ChatRecorder:
             self._inflight += 1
             self.max_inflight = max(self.max_inflight, self._inflight)
         try:
+            is_map = "六段式结构化摘要" not in prompt  # reduce 模板特征句
+            if is_map and self.fail_on_slice and f"第 {self.fail_on_slice} /" in prompt:
+                raise RuntimeError("simulated map failure")  # 立即失败，不占慢速窗口
             if self.slow:
                 time.sleep(self.slow)
-            if "六段式结构化摘要" in prompt:  # reduce 模板特征句
+            if not is_map:
                 self.reduce_prompts.append(prompt)
-                return SIX_SECTION_MD
+                return self.reduce_md or SIX_SECTION_MD
             self.map_prompts.append(prompt)
-            if self.fail_on_slice and f"第 {self.fail_on_slice} /" in prompt:
-                raise RuntimeError("simulated map failure")
             slice_no = re.search(r"第 (\d+) /", prompt).group(1)  # 按片序号标记，非调用顺序
             return f"片纪要{slice_no}"
         finally:
@@ -193,6 +195,37 @@ class TestM2Summarize(unittest.TestCase):
         for name in ("概览", "要点", "脉络", "细节", "观点", "行动"):
             self.assertIn(f"## {name}", md)
         self.assertIn("## 观点\n无", md)  # 空段保留标题写“无”
+        # CR-M2-04：run.json 的 llm_model 取自实际摘要器签名，而非全局配置
+        run_manifest = json.loads((self.out / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(run_manifest["llm_model"], "m1")
+        self.assertNotIn("sk-test1234", json.dumps(run_manifest))  # 密钥不落盘
+
+    # ---- CR-M2-03：空段未写“无”视为不完整 ----
+    def test_empty_section_rejected(self):
+        bad_md = SIX_SECTION_MD.replace("## 观点\n无", "## 观点\n")  # 空正文
+        self.assertFalse(validate_sections(bad_md))
+        with self.assertRaises(RuntimeError):
+            self._run(ChatRecorder(reduce_md=bad_md))
+        self.assertEqual(Job.load_existing(self.out).read()["stage"], "failed")
+        self.assertFalse((self.out / "summary.md").exists())  # 校验不过不落盘
+
+    # ---- CR-M2-02：并行失败时在飞片执行完并正常落盘，resume 复用 ----
+    def test_parallel_failure_inflight_persist(self):
+        chat1 = ChatRecorder(fail_on_slice=1, slow=0.05)  # 片 1 立即失败，其余在飞
+        with self.assertRaises(RuntimeError):
+            self._run(chat1, map_workers=4)
+        self.assertEqual(Job.load_existing(self.out).read()["stage"], "failed")
+        part1 = self.out / "summary" / "part_0001.json"  # 片 2（在飞片）应已正常落盘
+        self.assertTrue(part1.exists())
+        mtime1 = part1.stat().st_mtime
+
+        chat2 = ChatRecorder()
+        self._run(chat2, map_workers=4)
+        self.assertEqual(Job.load_existing(self.out).read()["stage"], "done")
+        self.assertEqual(part1.stat().st_mtime, mtime1)  # 在飞片 partial 被复用
+        self.assertIn("第 1 /", "\n".join(chat2.map_prompts))  # 失败片重算
+        self.assertNotIn("第 2 /", "\n".join(chat2.map_prompts))  # 在飞片不重算
+        self.assertLessEqual(len(chat2.map_prompts), 2)  # 失败片 + 至多 1 个被取消的排队片
 
     # ---- 验收 A-2：模板渲染 ----
     def test_template_rendering(self):

@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -31,7 +32,20 @@ from ..models import Segment
 
 SECTIONS = ("概览", "要点", "脉络", "细节", "观点", "行动")
 DEFAULT_SLICE_CHARS = 3000
-PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts"
+
+
+def _default_prompts_dir() -> Path:
+    """模板目录解析（CR-M2-01）：VIDEOSUMMARY_PROMPTS_DIR 环境变量 → 仓库根 prompts/。
+
+    源码树 / PYTHONPATH=src 下 parents[3] 即仓库根；pip 安装后该路径不存在，
+    需用环境变量指定（M3 打包时把 prompts/ 纳入 package data）。
+    """
+    if env := os.environ.get("VIDEOSUMMARY_PROMPTS_DIR"):
+        return Path(env).expanduser()
+    return Path(__file__).resolve().parents[3] / "prompts"
+
+
+PROMPTS_DIR = _default_prompts_dir()
 
 ChatFn = Callable[[str], str]
 
@@ -75,13 +89,15 @@ def slice_text(slice_: list[Segment]) -> str:
 
 
 def validate_sections(markdown: str) -> bool:
-    """校验六个二级标题齐全且顺序固定（DR-M2-04）。"""
-    pos = -1
-    for name in SECTIONS:
-        found = markdown.find(f"## {name}")
-        if found < 0 or found < pos:
-            return False
-        pos = found
+    """校验六个二级标题齐全、顺序固定，且每段正文非空（空段须写“无”，DR-M2-04/CR-M2-03）。"""
+    headings = list(re.finditer(r"(?m)^##\s+(.+?)\s*$", markdown))
+    named = [m for m in headings if m.group(1).strip() in SECTIONS]
+    if [m.group(1).strip() for m in named] != list(SECTIONS):
+        return False
+    for i, match in enumerate(named):
+        end = named[i + 1].start() if i + 1 < len(named) else len(markdown)
+        if not markdown[match.end():end].strip():
+            return False  # 空段未写“无”视为不完整
     return True
 
 
@@ -213,9 +229,9 @@ class OpenAICompatSummarizer:
             for future in as_completed(futures):
                 results[futures[future]] = future.result()  # 按片序回填，与完成顺序无关
         except BaseException:
-            # 中断语义（§4.3 并发模型）：排队中的片取消、在飞片作废（结果不落盘），
-            # 已落盘 partial 保留——resume 只补缺失片
-            pool.shutdown(wait=False, cancel_futures=True)
+            # 中断语义（§4.3 并发模型，CR-M2-02）：排队片取消；在飞片执行完并正常
+            # 落盘（其 partial 有效，resume 可复用）；进程终止时才随进程作废
+            pool.shutdown(wait=True, cancel_futures=True)
             raise
         else:
             pool.shutdown(wait=True)

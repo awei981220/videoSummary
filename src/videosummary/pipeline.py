@@ -210,14 +210,16 @@ def run_pipeline(
             summarizer.summarize(segments, output, title=metadata["title"])
             on_event(JobStage.SUMMARIZING, "摘要完成：summary.md")
 
-        # ⑦ 运行清单
+        # ⑦ 运行清单（model 取自实际摘要器签名而非全局配置，CR-M2-04）
+        sig_fn = getattr(summarizer, "signature", None)
+        llm_model = (sig_fn().get("model") if callable(sig_fn) else None) or cfg.llm.model or None
         manifest = metadata | {
             "created_at": datetime.now(timezone.utc).isoformat(),
             "platform": platform.platform(),
             "python": sys.version.split()[0],
             "chunk_count": len(plans),
             "params": params,
-            "llm_model": cfg.llm.model or None,  # model 可入清单；api_key 永不落盘（§4.3）
+            "llm_model": llm_model,  # model 可入清单；api_key 永不落盘（§4.3）
         }
         (output / "run.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
