@@ -17,7 +17,7 @@
 - 覆盖的 `D-xx`：
 - 执行的命令（必须可复现）：
   - `...`
-- 证据目录：`review/records/evidence/...`
+- 证据目录：`docs/review/records/evidence/...`
 
 ## 2. 需求 → 实现追踪矩阵
 
@@ -47,7 +47,7 @@
 ### CR-<nn> [Blocker / Major / Minor / Advisory] <一句话标题>
 
 - **依据**：`D-xx` / `R-xx` + 原文位置与原句。
-- **观察**：代码位置（`文件:行`）+ 实际行为；复现命令与输出放在 `review/records/evidence/`。
+- **观察**：代码位置（`文件:行`）+ 实际行为；复现命令与输出放在 `docs/review/records/evidence/`。
 - **影响**：对需求/主路径/验收的具体影响。
 - **请求动作**：编码方需要修什么、补什么测试/证据（不代写代码）。
 - **状态**：`OPEN` / `CLOSED` / `DISPUTED` / `WAIVED_BY_HUMAN`。

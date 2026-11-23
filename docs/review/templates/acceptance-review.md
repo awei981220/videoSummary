@@ -12,11 +12,11 @@
 | 状态 | `DRAFT` / `IN_REVIEW` / `CHANGES_REQUIRED` / `APPROVED` / `AWAITING_HUMAN` |
 | 结论 | 通过 / 不通过 |
 
-## 1. 验收标准（来自 `DESIGN.md`）
+## 1. 验收标准（来自 `docs/DESIGN.md`）
 
 | 里程碑 | 原文验收标准 | 位置 |
 |---|---|---|
-| `<Mx>` |  | `DESIGN.md:<行>` |
+| `<Mx>` |  | `docs/DESIGN.md:<行>` |
 
 ## 2. 证据链
 

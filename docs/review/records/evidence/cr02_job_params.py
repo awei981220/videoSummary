@@ -1,7 +1,7 @@
 """R1/CR-02 复现：job.json 只存 source，不存运行参数；复用输出目录不更新 source。
 
 运行（工作区根目录）：
-    $env:PYTHONPATH='src'; python review/records/evidence/cr02_job_params.py
+    $env:PYTHONPATH='src'; python docs/review/records/evidence/cr02_job_params.py
 
 预期：job.json 的键只有 source/stage/progress/error/时间戳；
 load_existing 不会把 source 改成新的输入。
@@ -12,7 +12,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = next(
+    p for p in Path(__file__).resolve().parents
+    if (p / "pyproject.toml").is_file() and (p / "src").is_dir()
+)
 sys.path.insert(0, str(ROOT / "src"))
 
 from videosummary.storage.jobs import Job  # noqa: E402

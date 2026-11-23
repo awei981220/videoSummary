@@ -1,7 +1,7 @@
 """R1/CR-04 复现：ASR 无 sentence_info 时整块文本被信任区过滤丢弃。
 
 运行（工作区根目录）：
-    $env:PYTHONPATH='src'; python review/records/evidence/cr04_fallback_drop.py
+    $env:PYTHONPATH='src'; python docs/review/records/evidence/cr04_fallback_drop.py
 
 预期：merge 结果为空，文本被丢弃。
 """
@@ -11,7 +11,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = next(
+    p for p in Path(__file__).resolve().parents
+    if (p / "pyproject.toml").is_file() and (p / "src").is_dir()
+)
 sys.path.insert(0, str(ROOT / "src"))
 
 from videosummary.asr.funasr_local import FunAsrLocalBackend  # noqa: E402

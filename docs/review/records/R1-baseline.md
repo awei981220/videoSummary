@@ -36,7 +36,7 @@ OK
 
 | 文件 | SHA-256 |
 |---|---|
-| `DESIGN.md` | `2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d` |
+| `docs/DESIGN.md` | `2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d` |
 | `pyproject.toml` | `ca3717fbe6df14559e6cb538ee73d74ceb7af5e53b572dae480358bf3820f8e6` |
 | `README.md` | `c84b5cd0e12eabe26bbf01460ca364d62c1cd5617f5587cea18ccfdb962761f0` |
 | `src/videosummary/__init__.py` | `e7683665ec710d9b6d64dcf320dae7bf6acd4cb859a8a9070961a9c7ea5cba84` |
@@ -73,7 +73,7 @@ OK
 
 当前 `workspace-write` 会话对工作区**根目录**与新建目录可写，但对既有 `src/`、`tests/` 子目录及其中文件写入被拒（完整性标记未覆盖旧子树；沙箱以 Low 完整性运行）。这意味着：
 
-- 评审方写 `review/**` 不受影响；
+- 评审方写 `docs/review/**` 不受影响；
 - **编码方在本会话策略下无法直接修改源码**，需要切换到完全权限（或重启会话让 DSH 重新授权）后再执行修复；
 - 该问题属于评审环境/DSH 授权问题，不作为代码缺陷计入 CR 编号。
 
@@ -86,8 +86,18 @@ OK
 
 按用户授权，已完成工作区写入权限补齐，**不改变 §3 的任何产品文件哈希**：
 
-- `src/videosummary`、`tests` 子树已补当前用户完全控制与 Low 完整性标记；`review/**` 保持可写。
-- 在 `workspace-write` 下验证：向 `src/videosummary/`、`tests/`、`review/` 写探针成功；`python -m pytest -q -p no:cacheprovider` 结果为 `6 passed`；`python -m compileall -q src tests` 退出码 0。建议测试固定带 `-p no:cacheprovider`：DSH 根目录的“禁止删除子项”策略会让 pytest 缓存临时目录残留为不可读目录，影响下次收集。
-- `.git` 现可读：HEAD 为 `efa6d40520b7d2110671442a0e0e87254922e848`；`git status` 未见产品文件的 modified 条目（`review/` 为未跟踪目录）。§4 的“无法读取”描述的是修复前状态，以本节为准。
+- `src/videosummary`、`tests` 子树已补当前用户完全控制与 Low 完整性标记；`docs/review/**` 保持可写。
+- 在 `workspace-write` 下验证：向 `src/videosummary/`、`tests/`、`docs/review/` 写探针成功；`python -m pytest -q -p no:cacheprovider` 结果为 `6 passed`；`python -m compileall -q src tests` 退出码 0。建议测试固定带 `-p no:cacheprovider`：DSH 根目录的“禁止删除子项”策略会让 pytest 缓存临时目录残留为不可读目录，影响下次收集。
+- `.git` 现可读：HEAD 为 `efa6d40520b7d2110671442a0e0e87254922e848`；`git status` 未见产品文件的 modified 条目（`docs/review/` 为未跟踪目录）。§4 的“无法读取”描述的是修复前状态，以本节为准。
 - §5 的“编码方无法直接修改源码”描述的是修复前状态；现在编码方可在 `workspace-write` 内修改 `src/**`、`tests/**`。评审与工作区内沙盒测试不再为这些操作请求完全权限。
 - 仍会请求审批的只剩“真正越界”的操作：写工作区外目录、改 ACL/完整性标记、安装系统级依赖等；这些不属于评审文档写入或工作区内测试。
+
+## 8. 目录迁移说明（2026-11-23）
+
+用户新建 `docs/` 并把 `docs/DESIGN.md` 移入其中（commit `6aa0536`：`docs/DESIGN.md => docs/DESIGN.md`），本轮将评审目录由 `docs/review/` 移至 `docs/review/`。仅做路径迁移，不改变 R1 的结论、Finding 编号或证据内容：
+
+- 所有评审文档中的 `docs/review/...` 引用已改为 `docs/review/...`；`docs/DESIGN.md` 引用已改为 `docs/DESIGN.md`。
+- `docs/DESIGN.md` 的 SHA-256 仍为 `2dbf8274…`，与 §3 一致。
+- `README.md` 在 `6aa0536` 中因链接改为 `docs/DESIGN.md` 而变化，当前哈希为 `298788984b52a3e6a5ffb785966502ba63cf52d6fa6450ef9e5f9b3018da778e`；§3 中的 `c84b5cd0…` 是**迁移前**的 R1 基线，不代表当前内容。
+- 证据脚本已改为从所在位置向上查找 `pyproject.toml` 与 `src/` 定位工作区根；移动到 `docs/review/` 后，三个复现脚本均已重新运行通过。
+- 当前 HEAD 为 `6aa0536`；本次目录移动与路径修正尚在工作区（未提交），提交后请在下一轮基线中记录新提交号。

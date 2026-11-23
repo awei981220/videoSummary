@@ -4,7 +4,7 @@
 
 | 项 | 值 |
 |---|---|
-| 评审对象 | `DESIGN.md` |
+| 评审对象 | `docs/DESIGN.md` |
 | 基线 | `sha256:<hash>`（`R<n>-baseline.md`） |
 | 轮次 | R<n> / 3 |
 | 日期 | YYYY-MM-DD |
@@ -31,7 +31,7 @@
 
 ### DR-<nn> [Blocker / Major / Minor / Advisory] <一句话标题>
 
-- **依据**：`D-xx` / `R-xx` + `DESIGN.md:<行>` 原句“……”。
+- **依据**：`D-xx` / `R-xx` + `docs/DESIGN.md:<行>` 原句“……”。
 - **观察**：具体矛盾/缺口是什么；引用相关章节/代码位置。
 - **影响**：会导致什么实现分歧、验收不可判定或返工。
 - **请求动作**：设计方需要澄清/修订的具体点（不替设计方做决策）。
@@ -43,7 +43,7 @@
 
 - 阻断项统计：Blocker `<n>`，Major `<n>`，Minor `<n>`，Advisory `<n>`。
 - 结论：`APPROVED` / `CHANGES_REQUIRED`。
-- 若 `CHANGES_REQUIRED`：设计方需在 `<日期>` 前提交 `R<n>-design-response.md` 与修订后的 `DESIGN.md`；下一轮为 `R<n+1>`。
+- 若 `CHANGES_REQUIRED`：设计方需在 `<日期>` 前提交 `R<n>-design-response.md` 与修订后的 `docs/DESIGN.md`；下一轮为 `R<n+1>`。
 - 若已到 R3 且仍不通过：按 `R-06`/`R-07` 输出 `DIVERGENCE-design-<YYYYMMDD>.md`，状态 `AWAITING_HUMAN`，停止自动循环。
 
 ## 5. 轮次记录

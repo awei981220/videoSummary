@@ -1,7 +1,7 @@
 """R1/CR-01 复现：续跑时按文件名复用旧分块，不校验计划/时长/签名。
 
 运行（工作区根目录）：
-    $env:PYTHONPATH='src'; python review/records/evidence/cr01_stale_chunk.py
+    $env:PYTHONPATH='src'; python docs/review/records/evidence/cr01_stale_chunk.py
 
 预期：slice_calls=0，returned 为旧的 3 个 chunk，而 600s 计划的信任区
 [0,600)/[600,1200)/[1200,1800) 与 300s 旧块音频覆盖范围不一致。
@@ -12,7 +12,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = next(
+    p for p in Path(__file__).resolve().parents
+    if (p / "pyproject.toml").is_file() and (p / "src").is_dir()
+)
 sys.path.insert(0, str(ROOT / "src"))
 
 import videosummary.segment.fixed_overlap as fo  # noqa: E402

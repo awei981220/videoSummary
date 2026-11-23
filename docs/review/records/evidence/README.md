@@ -9,7 +9,7 @@ $env:PYTHONPATH='src'
 ## CR-01 旧分块复用
 
 ```powershell
-python review/records/evidence/cr01_stale_chunk.py
+python docs/review/records/evidence/cr01_stale_chunk.py
 ```
 
 预期关键输出：
@@ -25,7 +25,7 @@ slice_calls: 0
 ## CR-02 job.json 参数缺失 / source 不更新
 
 ```powershell
-python review/records/evidence/cr02_job_params.py
+python docs/review/records/evidence/cr02_job_params.py
 ```
 
 预期关键输出：
@@ -40,7 +40,7 @@ load_existing 后 source: https://www.bilibili.com/video/BV_original
 ## CR-04 ASR 回退文本被丢弃
 
 ```powershell
-python review/records/evidence/cr04_fallback_drop.py
+python docs/review/records/evidence/cr04_fallback_drop.py
 ```
 
 预期关键输出：
@@ -57,4 +57,4 @@ text dropped: True
 
 - 脚本只做纯逻辑/临时文件复现，不修改 `src/**`、`tests/**`。
 - `work-cr01/`、`work-cr02/` 是运行时产物目录，可删除后重跑。
-- 若目录写入失败，先确认当前 DSH 会话对 `review/` 有写权限；源码目录的写入限制见 `R1-baseline.md` §5。
+- 若目录写入失败，先确认当前 DSH 会话对 `docs/review/` 有写权限；源码目录的写入限制见 `R1-baseline.md` §5。
