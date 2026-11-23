@@ -1,13 +1,15 @@
-"""run_pipeline 的 source 冲突护栏（CR-02 回归：目录复用不得静默混用来源）。
+"""run_pipeline 的 source 护栏（CR-02/CR-14 回归）。
 
-source 冲突必须在任何外部工具（ffmpeg/yt-dlp/FunASR）介入之前 fail fast，
-因此本测试是纯逻辑单测，不需要 ffmpeg/模型。
+CR-02：source 冲突必须在任何外部工具介入之前 fail fast。
+CR-14：同一本地文件的相对/绝对路径写法不得误判为来源不同。
 """
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
+from fake_backends import FakeASRBackend, FakeAudioBackend, FakeSegmenter
 from videosummary.pipeline import run_pipeline
 from videosummary.storage.jobs import Job
 
@@ -23,13 +25,33 @@ class TestSourceGuard(unittest.TestCase):
     def test_same_source_accepted_and_params_updated(self):
         with tempfile.TemporaryDirectory() as tmp:
             Job.create(Path(tmp), "https://example.com/video-a", {"chunk_seconds": 600})
-            # 相同 source 会通过护栏；随后因本地无 ffmpeg/网络而失败属预期，
+            # 相同 source 会通过护栏；随后因无真实 yt-dlp/网络而失败属预期，
             # 这里只验证护栏放行且 params 已更新为本次值
             try:
                 run_pipeline("https://example.com/video-a", Path(tmp), chunk_seconds=300)
             except Exception:
                 pass
             self.assertEqual(Job.load_existing(Path(tmp)).read_params()["chunk_seconds"], 300)
+
+    def test_relative_and_absolute_path_treated_as_same_source(self):
+        """CR-14：同一文件的相对路径与绝对路径是同一来源，不得 fail fast。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            media = Path(tmp) / "v.mp4"
+            media.write_bytes(b"fake media")
+            out = Path(tmp) / "out"
+            Job.create(out, str(media), {"chunk_seconds": 600})  # 绝对路径建档
+            cwd = os.getcwd()
+            os.chdir(tmp)  # 相对路径重跑（跨盘 relpath 不可用，用 chdir 模拟）
+            try:
+                run_pipeline(
+                    "./v.mp4", out,
+                    audio_backend=FakeAudioBackend(),
+                    segmenter=FakeSegmenter(),
+                    asr_backend=FakeASRBackend(),
+                )
+            finally:
+                os.chdir(cwd)
+            self.assertEqual(Job.load_existing(out).read()["stage"], "done")
 
 
 if __name__ == "__main__":

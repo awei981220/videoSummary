@@ -19,23 +19,33 @@ import math
 import subprocess
 from pathlib import Path
 
-from ..audio.ffmpeg import probe_duration
+from ..audio.ffmpeg import content_hash, probe_duration
 from ..deps import require_tools
 from ..models import ChunkPlan, ChunkResult, Segment
 
 _EPS = 1e-6
 #: 时长校验容差（秒）：ffprobe 对同一文件的探测结果可能有微小时基差异
 _DURATION_TOLERANCE = 0.05
+#: 块自身时长与窗口长度的容差（秒）：切片精度受时间基影响，适当放宽
+_WINDOW_TOLERANCE = 0.1
 
 
-def _sidecar_valid(data: dict, plan: ChunkPlan, signature: dict, audio_duration: float) -> bool:
-    """sidecar 是否与当前计划/签名/音频匹配（纯逻辑，可单测）。"""
+def _sidecar_valid(
+    data: dict, plan: ChunkPlan, signature: dict, audio_duration: float, audio_hash: str
+) -> bool:
+    """sidecar 元数据是否与当前计划/签名/源音频匹配（纯逻辑，可单测）。
+
+    v1.2（DR-09）：audio_duration/audio_hash 指**源音频**；
+    chunk_duration 指**块自身**可解码时长，由 sidecar_matches 现场 probe 复核。
+    """
     try:
         return (
             data.get("segmenter") == signature
             and abs(float(data["window_start"]) - plan.window_start) < _EPS * 1000
             and abs(float(data["window_end"]) - plan.window_end) < _EPS * 1000
             and abs(float(data["audio_duration"]) - audio_duration) < _DURATION_TOLERANCE
+            and data.get("audio_hash") == audio_hash
+            and float(data["chunk_duration"]) > 0
         )
     except (KeyError, TypeError, ValueError):
         return False
@@ -93,10 +103,21 @@ class FixedOverlapSegmenter:
             "overlap_seconds": self.overlap_seconds,
         }
 
-    # ---- 落盘：ffmpeg 按窗口精确截取；sidecar 校验保证续跑安全 ----
+    # ---- 落盘：ffmpeg 按窗口精确截取；sidecar + 现场 probe 双重校验 ----
 
-    def sidecar_matches(self, out_dir: Path, plan: ChunkPlan, audio_duration: float) -> bool:
-        """已存在的块文件是否可直接复用（纯校验，不切片）。"""
+    def sidecar_matches(
+        self,
+        out_dir: Path,
+        plan: ChunkPlan,
+        audio_duration: float,
+        audio_hash: str,
+        *,
+        probe=probe_duration,
+    ) -> bool:
+        """已存在的块文件是否可直接复用（v1.2：元数据匹配 + 现场 probe 块自身时长）。
+
+        probe 可注入，便于纯逻辑单测（CR-12 回归：截断/损坏块必须判失效）。
+        """
         chunk = out_dir / plan.name
         if not chunk.exists() or chunk.stat().st_size <= 44:
             return False
@@ -107,18 +128,29 @@ class FixedOverlapSegmenter:
             data = json.loads(sidecar.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return False
-        return _sidecar_valid(data, plan, self.signature(), audio_duration)
+        if not _sidecar_valid(data, plan, self.signature(), audio_duration, audio_hash):
+            return False
+        try:
+            chunk_duration = float(probe(chunk))
+        except Exception:
+            return False  # 块自身不可解码 → 重切
+        window = plan.window_end - plan.window_start
+        return (
+            abs(chunk_duration - float(data["chunk_duration"])) < _DURATION_TOLERANCE
+            and abs(chunk_duration - window) < _WINDOW_TOLERANCE
+        )
 
     def materialize(self, audio: Path, plans: list[ChunkPlan], out_dir: Path) -> list[Path]:
         ffmpeg = require_tools("ffmpeg")["ffmpeg"]
         duration = probe_duration(audio)
+        audio_hash = content_hash(audio)
         out_dir.mkdir(parents=True, exist_ok=True)
         paths: list[Path] = []
         for plan in plans:
             target = out_dir / plan.name
             paths.append(target)
-            if self.sidecar_matches(out_dir, plan, duration):
-                continue  # 幂等：签名/窗口/时长一致的块直接复用
+            if self.sidecar_matches(out_dir, plan, duration, audio_hash):
+                continue  # 幂等：元数据与块自身都通过校验才复用
             window = plan.window_end - plan.window_start
             subprocess.run(
                 [
@@ -135,7 +167,9 @@ class FixedOverlapSegmenter:
                 "segmenter": self.signature(),
                 "window_start": plan.window_start,
                 "window_end": plan.window_end,
-                "audio_duration": duration,
+                "audio_duration": duration,   # 源音频时长
+                "audio_hash": audio_hash,     # 源音频内容哈希
+                "chunk_duration": probe_duration(target),  # 块自身可解码时长
             }
             (out_dir / f"{target.stem}.json").write_text(
                 json.dumps(sidecar, ensure_ascii=False, indent=2), encoding="utf-8"

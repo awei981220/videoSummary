@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 from .asr.funasr_local import FunAsrLocalBackend
-from .audio.ffmpeg import FfmpegAudioBackend
+from .audio.ffmpeg import FfmpegAudioBackend, content_hash
 from .config import load_config
 from .ingest.base import is_url
 from .ingest.local import LocalFileIngester
@@ -36,6 +36,14 @@ def _noop(stage: JobStage, message: str) -> None:
     pass
 
 
+def _normalize_source(source: str) -> str:
+    """source 归一化：URL 保留原文；本地路径 resolve 成绝对路径（CR-14），
+    避免同一文件的不同写法被误判为来源不同。"""
+    if is_url(source):
+        return source
+    return str(Path(source).expanduser().resolve())
+
+
 def run_pipeline(
     source: str,
     output_dir: Path,
@@ -46,10 +54,19 @@ def run_pipeline(
     overlap_seconds: int = 5,
     summarize: bool = True,
     on_event: EventHook = _noop,
+    audio_backend=None,
+    segmenter=None,
+    asr_backend=None,
 ) -> Path:
-    """端到端执行，返回 transcript.txt 路径。"""
+    """端到端执行，返回 transcript.txt 路径。
+
+    audio_backend / segmenter / asr_backend 可注入替换实现（默认
+    FfmpegAudioBackend / FixedOverlapSegmenter / FunAsrLocalBackend），
+    供测试与未来扩展使用（D-08 接口可替换）。
+    """
     output = output_dir.expanduser().resolve()
     output.mkdir(parents=True, exist_ok=True)
+    source = _normalize_source(source)
     params = {
         "chunk_seconds": chunk_seconds,
         "overlap_seconds": overlap_seconds,
@@ -62,7 +79,7 @@ def run_pipeline(
     if job_path.exists():
         job = Job.load_existing(output)
         existing_source = job.read().get("source")
-        if existing_source != source:
+        if _normalize_source(existing_source) != source:
             # CR-02：source 冲突必须 fail fast，不得静默混用产物
             raise RuntimeError(
                 f"输出目录已有任务且来源不同：\n  已有: {existing_source}\n  本次: {source}\n"
@@ -73,9 +90,9 @@ def run_pipeline(
         job = Job.create(output, source, params)
 
     try:
-        audio_backend = FfmpegAudioBackend()
-        segmenter = FixedOverlapSegmenter(chunk_seconds, overlap_seconds)
-        asr_backend = FunAsrLocalBackend(segmenter_signature=segmenter.signature())
+        audio_backend = audio_backend or FfmpegAudioBackend()
+        segmenter = segmenter or FixedOverlapSegmenter(chunk_seconds, overlap_seconds)
+        asr_backend = asr_backend or FunAsrLocalBackend(segmenter_signature=segmenter.signature())
 
         # ---- 产物校验：确定续跑起点（docs/DESIGN.md §4.1.1）----
         source_dir = output / "source"
@@ -90,16 +107,22 @@ def run_pipeline(
                     media.unlink()  # 损坏产物，重下
                     media = None
         else:
-            candidate = Path(source).expanduser().resolve()
+            candidate = Path(source)
             if candidate.is_file():
                 media, source_info = candidate, {"title": candidate.stem}
 
         audio = output / "audio.wav"
-        duration = audio_backend.probe_duration(audio) if audio.exists() else 0.0
+        duration = 0.0
+        if audio.exists():
+            try:
+                duration = audio_backend.probe_duration(audio)
+            except Exception:
+                duration = 0.0  # CR-13：损坏/半写产物视为失效，重归一化
         audio_ok = duration > 0
+        audio_hash = content_hash(audio) if audio_ok else ""
         plans = segmenter.plan(duration) if audio_ok else []
         chunks_ok = audio_ok and all(
-            segmenter.sidecar_matches(output / "chunks", p, duration) for p in plans
+            segmenter.sidecar_matches(output / "chunks", p, duration, audio_hash) for p in plans
         )
         asr_ok = chunks_ok and asr_backend.all_cached(
             [(p, output / "chunks" / p.name) for p in plans],
@@ -124,8 +147,9 @@ def run_pipeline(
         if dirty or not audio_ok:
             job.set_stage(JobStage.NORMALIZING)
             on_event(JobStage.NORMALIZING, str(media))
-            audio_backend.normalize(media, audio, force=dirty)
+            audio_backend.normalize(media, audio, force=True)
             duration = audio_backend.probe_duration(audio)
+            audio_hash = content_hash(audio)
             plans = segmenter.plan(duration)
             dirty = True
         else:

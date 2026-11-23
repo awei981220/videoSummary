@@ -54,17 +54,23 @@ class ChunkPlan:
 
 @dataclass
 class ChunkResult:
-    """单块 ASR 结果。segments 的时间是块内窗口相对时间。"""
+    """单块 ASR 结果。segments 的时间是块内窗口相对时间。
+
+    chunk_hash：块文件内容哈希（v1.2，DR-09），缓存复用时一并校验，
+    上游重切/内容变化后旧缓存自动失效。
+    """
 
     text: str
     segments: list[Segment] = field(default_factory=list)
     cache_signature: dict[str, Any] = field(default_factory=dict)
+    chunk_hash: str = ""
 
     def to_dict(self) -> dict:
         return {
             "text": self.text,
             "segments": [s.to_dict() for s in self.segments],
             "cache_signature": self.cache_signature,
+            "chunk_hash": self.chunk_hash,
         }
 
     @classmethod
@@ -73,4 +79,5 @@ class ChunkResult:
             text=data.get("text", ""),
             segments=[Segment(**s) for s in data.get("segments", [])],
             cache_signature=data.get("cache_signature", {}),
+            chunk_hash=data.get("chunk_hash", ""),
         )

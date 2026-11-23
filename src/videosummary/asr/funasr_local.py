@@ -15,6 +15,7 @@ import os
 import re
 from pathlib import Path
 
+from ..audio.ffmpeg import content_hash
 from ..models import ChunkPlan, ChunkResult, Segment
 
 DEFAULT_MODEL = "iic/SenseVoiceSmall"
@@ -99,12 +100,13 @@ class FunAsrLocalBackend:
         language: str | None = None,
         hotwords: list[str] | None = None,
     ) -> bool:
-        """所有块的缓存是否都命中当前签名（续跑起点检测用，不加载模型）。"""
+        """所有块的缓存是否都命中当前签名与块内容（续跑起点检测用，不加载模型）。"""
         signature = self._signature(language, hotwords)
         return all(self._load_cache(chunk_path, asr_dir, signature) is not None for _, chunk_path in chunks)
 
     @staticmethod
     def _load_cache(chunk_path: Path, asr_dir: Path, signature: dict) -> ChunkResult | None:
+        """读取块缓存；签名或块内容哈希不一致即视为未命中（v1.2，DR-09/CR-11）。"""
         cache_file = asr_dir / f"{chunk_path.stem}.json"
         if not cache_file.exists():
             return None
@@ -112,7 +114,11 @@ class FunAsrLocalBackend:
             cached = ChunkResult.from_dict(json.loads(cache_file.read_text(encoding="utf-8")))
         except (OSError, json.JSONDecodeError, TypeError):
             return None
-        return cached if cached.cache_signature == signature else None
+        if cached.cache_signature != signature:
+            return None
+        if not chunk_path.exists() or cached.chunk_hash != content_hash(chunk_path):
+            return None
+        return cached
 
     def transcribe(
         self,
@@ -146,6 +152,7 @@ class FunAsrLocalBackend:
             generated = model.generate(**kwargs)
             raw = generated[0] if generated else {}
             result = self._normalize(raw, plan)
+            result.chunk_hash = content_hash(chunk_path)
             result.cache_signature = signature
             cache_file.write_text(
                 json.dumps(result.to_dict(), ensure_ascii=False, indent=2, default=_json_default),
