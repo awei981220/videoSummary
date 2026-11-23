@@ -17,13 +17,13 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M2 Gate D 设计/需求 | M2-R3 / 3 | **通过（带 2 个 Minor 条件）** | DR-M2-11/12 已关闭 | [`M2-R3-design-review.md`](records/M2-R3-design-review.md) |
-| M2 Gate C 代码合规 | M2-C1 / 3 | **通过（带 5 个 Minor 条件）** | CR-M2-01–05 | [`M2-C1-code-review.md`](records/M2-C1-code-review.md) |
-| M2 Gate A 验收 | 未启动 | — | 真实 LLM B 尚未执行 | — |
+| M2 Gate D 设计/需求 | M2-R3 / 3 | **通过** | 无 | [`M2-R3-design-review.md`](records/M2-R3-design-review.md) |
+| M2 Gate C 代码合规 | M2-C1 / 3 | **通过（带 5 个 Minor 条件）** | CR-M2-01–05 已闭合/转 M3 | [`M2-C1-code-review.md`](records/M2-C1-code-review.md) |
+| M2 Gate A 验收 | M2-A1 / 3 | **通过** | 2 个 Minor 留 M3 | [`M2-A1-acceptance-review.md`](records/M2-A1-acceptance-review.md) |
 
-基线：[`M2-R3-baseline.md`](records/M2-R3-baseline.md)、[`M2-C1-baseline.md`](records/M2-C1-baseline.md)。M1 已交付并推送。
+基线：[`M2-C1-baseline.md`](records/M2-C1-baseline.md)、[`M2-A1-baseline.md`](records/M2-A1-baseline.md)。**M2 验收完成**，M1 已交付并推送。
 
-**M2 下一动作**：处理 Gate C 的 5 个 Minor（prompts 打包路径、并发失败语义、空段校验、run.json model、README 进度），然后用真实 LLM 跑 M2 B（`v2s resume <M1 任务目录>`）并归档 `docs/review/records/evidence/m2/`，进入 Gate A。
+**M2 下一动作**：进入 M3 准备。M3 需处理：`prompts/` 纳入 package data、用 `v2s` 入口复跑一次 M2 B、修正 `AC-02-real-llm.md` 的版本引用；M2 不因此重开门禁。
 
 ## 交付状态
 
