@@ -17,11 +17,12 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M3 Gate D 设计/需求 | M3-R2 / 3 | **不通过** | Major 1（DR-M3-08 场景②解释器/funasr）；Minor 2 | [`M3-R2-design-review.md`](records/M3-R2-design-review.md) |
+| M3 Gate D 设计/需求 | M3-R3 / 3 | **通过** | 无（1 Advisory 留 Gate C） | [`M3-R3-design-review.md`](records/M3-R3-design-review.md) |
+| M3 Gate C 代码合规 | 未启动 | — | — | — |
 
-基线：[`M3-R2-baseline.md`](records/M3-R2-baseline.md)。M2 已完成；M3 轮次独立计数。
+基线：[`M3-R3-baseline.md`](records/M3-R3-baseline.md)。M2 已完成；M3 设计定稿 v1.10。
 
-**M3 下一动作**：设计方提交 `M3-R2-design-response.md` 并修订 `docs/DESIGN.md` v1.10，写死场景② `v2s run` 的解释器/funasr 路径，并澄清 doctor 的 LLM 未配置/退出码语义；然后进入 **M3-R3**（最后一轮）。
+**M3 下一动作**：进入 M3 Gate C。实现/评审重点：`tools_manifest.toml` 实际 sha256/size 与真实下载、场景②选定解释器 `v2s run`、`--fix` fake 三用例 + Windows 真实下载、阶段集自检、M2 48 用例回归。
 
 ## M2 状态（2026-11-23）
 
