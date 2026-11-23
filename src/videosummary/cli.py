@@ -3,7 +3,11 @@
     v2s run <URL或本地文件> -o ./out     # 端到端：转写 + 摘要
     v2s run <输入> -o ./out --no-summary  # 只转写
     v2s resume ./out                      # 断点续跑 / LLM 配好后补摘要
+    v2s doctor [--fix]                    # 环境自检 / 自愈（M3）
     v2s serve                             # 启动本地 Web 服务（M4）
+
+退出码（docs/DESIGN.md §4.5）：0 成功；1 一般运行错误（任务 failed）；
+2 环境缺失（自检失败，未创建/未改动任务）。
 """
 
 from __future__ import annotations
@@ -12,6 +16,8 @@ from pathlib import Path
 
 import typer
 
+from .deps import EnvironmentMissingError
+from .doctor import doctor as run_doctor
 from .models import JobStage
 from .pipeline import run_pipeline
 from .storage.jobs import Job
@@ -31,6 +37,16 @@ def _print_event(stage: JobStage, message: str) -> None:
     typer.echo(f"[{label}] {message}")
 
 
+def _guarded(source: str, output: Path, **kwargs) -> Path:
+    """环境缺失 → 退出码 2（§4.5）；其余异常沿用默认（退出码 1）。"""
+    try:
+        return run_pipeline(source, output, on_event=_print_event, **kwargs)
+    except EnvironmentMissingError as exc:
+        for line in exc.lines:
+            typer.echo(line, err=True)
+        raise typer.Exit(code=2) from exc
+
+
 @app.command()
 def run(
     source: str = typer.Argument(..., help="视频 URL 或本地音视频文件路径"),
@@ -42,7 +58,7 @@ def run(
     no_summary: bool = typer.Option(False, "--no-summary", help="只转写，不摘要"),
 ) -> None:
     words = [w.strip() for w in hotwords.split(",") if w.strip()] if hotwords else None
-    txt = run_pipeline(
+    txt = _guarded(
         source,
         output,
         language=language,
@@ -50,7 +66,6 @@ def run(
         chunk_seconds=chunk_seconds,
         overlap_seconds=overlap,
         summarize=not no_summary,
-        on_event=_print_event,
     )
     typer.echo(f"逐字稿: {txt}")
 
@@ -61,7 +76,7 @@ def resume(output: Path = typer.Argument(..., help="已有任务的输出目录"
     data = job.read()
     params = data.get("params") or {}
     typer.echo(f"续跑任务: {data['source']}")
-    txt = run_pipeline(
+    txt = _guarded(
         data["source"],
         output,
         language=params.get("language"),
@@ -69,9 +84,17 @@ def resume(output: Path = typer.Argument(..., help="已有任务的输出目录"
         chunk_seconds=params.get("chunk_seconds", 600),
         overlap_seconds=params.get("overlap_seconds", 5),
         summarize=params.get("summarize", True),
-        on_event=_print_event,
     )
     typer.echo(f"逐字稿: {txt}")
+
+
+@app.command()
+def doctor(
+    fix: bool = typer.Option(False, "--fix", help="自动下载修复缺失的 ffmpeg/ffprobe/yt-dlp"),
+) -> None:
+    """环境自检：逐项报告 OK/缺失；--fix 下载修复工具类缺失（funasr 仅给引导命令）。"""
+    code = run_doctor(fix=fix, on_event=typer.echo)
+    raise typer.Exit(code=code)
 
 
 @app.command()

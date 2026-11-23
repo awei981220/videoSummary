@@ -35,13 +35,16 @@ DEFAULT_SLICE_CHARS = 3000
 
 
 def _default_prompts_dir() -> Path:
-    """模板目录解析（CR-M2-01）：VIDEOSUMMARY_PROMPTS_DIR 环境变量 → 仓库根 prompts/。
-
-    源码树 / PYTHONPATH=src 下 parents[3] 即仓库根；pip 安装后该路径不存在，
-    需用环境变量指定（M3 打包时把 prompts/ 纳入 package data）。
-    """
+    """模板目录解析（§4.3，v1.8）：VIDEOSUMMARY_PROMPTS_DIR 环境变量
+    → 包内 videosummary/prompts/（package data，importlib.resources）
+    → 仓库根 prompts/（开发期回退副本）。"""
     if env := os.environ.get("VIDEOSUMMARY_PROMPTS_DIR"):
         return Path(env).expanduser()
+    from importlib.resources import files
+
+    package_prompts = files("videosummary") / "prompts"
+    if (package_prompts / "map.md.j2").is_file():
+        return Path(str(package_prompts))  # 源码树与常规安装态均为真实目录
     return Path(__file__).resolve().parents[3] / "prompts"
 
 

@@ -26,3 +26,6 @@ v2s = "videosummary.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+videosummary = ["prompts/*.j2", "tools_manifest.toml"]

@@ -1,0 +1,70 @@
+# videoSummary 便携工具制品清单（docs/DESIGN.md v1.9 §4.5，DR-M3-02/06）
+#
+# 每个条目：url / version / sha256 / size（对整个下载制品校验）；
+# archive_member 存在时表示制品为 zip 归档、取其内该成员，否则制品整体即二进制。
+# sha256/size 来源：全部条目经 M3 编码方真实下载核对（2026-11-23，证据见
+# docs/review/records/evidence/m3/）；yt-dlp 另与其官方 SHA2-256SUMS 公布值一致；
+# evermeet 不公布 sha256（仅 GPG .sig），其值为下载实测；ffmpeg/ffprobe 的
+# evermeet zip 体积同时与其 info API 公布 size 一致。
+# 注：evermeet 仅提供 x86_64 构建；macos-arm64 经 Rosetta 2 运行同一制品。
+
+[windows-amd64.yt-dlp]
+url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp.exe"
+version = "2026.10.26"
+sha256 = "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d"
+size = 23575744
+
+[windows-amd64.ffmpeg]
+url = "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip"
+version = "9.0.2-essentials"
+sha256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba"
+size = 114768076
+archive_member = "ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe"
+
+[windows-amd64.ffprobe]
+url = "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip"
+version = "9.0.2-essentials"
+sha256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba"
+size = 114768076
+archive_member = "ffmpeg-9.0.2-essentials_build/bin/ffprobe.exe"
+
+[macos-amd64.yt-dlp]
+url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp_macos"
+version = "2026.10.26"
+sha256 = "0f922c15ccc0b83eefa1c8bc9104e434318c4bf16e408e1ee93b7745a6efe0aa"
+size = 37466304
+
+[macos-amd64.ffmpeg]
+url = "https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip"
+version = "9.1"
+sha256 = "9962f7b3c01af9ac89673c91df9ef998343a280ac0857c295e2d2a301820598a"
+size = 26555632
+archive_member = "ffmpeg"
+
+[macos-amd64.ffprobe]
+url = "https://evermeet.cx/ffmpeg/ffprobe-9.1.zip"
+version = "9.1"
+sha256 = "fe81b028c213d6387a5c6b315692b3ceddcd31eb6dae55bbcae257a862573918"
+size = 26451133
+archive_member = "ffprobe"
+
+[macos-arm64.yt-dlp]
+url = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp_macos"
+version = "2026.10.26"
+sha256 = "0f922c15ccc0b83eefa1c8bc9104e434318c4bf16e408e1ee93b7745a6efe0aa"
+size = 37466304
+
+# evermeet 无 arm64 原生构建：arm64 机器经 Rosetta 2 使用 x86_64 制品
+[macos-arm64.ffmpeg]
+url = "https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip"
+version = "9.1"
+sha256 = "9962f7b3c01af9ac89673c91df9ef998343a280ac0857c295e2d2a301820598a"
+size = 26555632
+archive_member = "ffmpeg"
+
+[macos-arm64.ffprobe]
+url = "https://evermeet.cx/ffmpeg/ffprobe-9.1.zip"
+version = "9.1"
+sha256 = "fe81b028c213d6387a5c6b315692b3ceddcd31eb6dae55bbcae257a862573918"
+size = 26451133
+archive_member = "ffprobe"

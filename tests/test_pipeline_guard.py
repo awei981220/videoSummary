@@ -26,10 +26,18 @@ class TestSourceGuard(unittest.TestCase):
     def test_same_source_accepted_and_params_updated(self):
         with tempfile.TemporaryDirectory() as tmp:
             Job.create(Path(tmp), "https://example.com/video-a", {"chunk_seconds": 600})
-            # 相同 source 会通过护栏；随后因无真实 yt-dlp/网络而失败属预期，
-            # 这里只验证护栏放行且 params 已更新为本次值
+            # 相同 source 会通过护栏；随后因无真实网络而失败属预期，
+            # 这里只验证护栏放行且 params 已更新为本次值。
+            # v1.9 起有启动自检（DR-M3-04）：注入 tool_locator/mock ASR 使
+            # 自检与机器环境解耦，本用例聚焦护栏与 params 语义。
             try:
-                run_pipeline("https://example.com/video-a", Path(tmp), chunk_seconds=300)
+                run_pipeline(
+                    "https://example.com/video-a",
+                    Path(tmp),
+                    chunk_seconds=300,
+                    asr_backend=FakeASRBackend(),
+                    tool_locator=lambda name: f"/fake/{name}",
+                )
             except Exception:
                 pass
             self.assertEqual(Job.load_existing(Path(tmp)).read_params()["chunk_seconds"], 300)

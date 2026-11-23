@@ -7,9 +7,21 @@
 v2s run "https://www.bilibili.com/video/BVxxx" -o ./out
 v2s run ./本地视频.mp4 -o ./out --no-summary
 v2s resume ./out
+v2s doctor          # 环境自检：逐项报告 OK/缺失与修复建议
+v2s doctor --fix    # 自动下载修复缺失的 ffmpeg/ffprobe/yt-dlp
 ```
 
-设计与路线图见 [docs/DESIGN.md](docs/DESIGN.md)。当前进度：M2（map-reduce 摘要）已实现并通过代码评审；M3（CLI 完善 + 环境自检）待启动。
+设计与路线图见 [docs/DESIGN.md](docs/DESIGN.md)。当前进度：M1（内核）/M2（map-reduce 摘要）已验收上库；M3（CLI 完善 + 环境自检自愈 + 打包）进行中。
+
+## 环境自检与自愈（M3）
+
+`v2s doctor` 逐项检测：Python ≥3.10、ffmpeg/ffprobe、yt-dlp、funasr/torch（按**选定解释器**口径子进程探测）、摘要模板（包数据）、LLM 配置（可选，不影响退出码）。全部就绪退出码 `0`，有缺失项退出码 `2`。
+
+工具检测顺序：`VIDEOSUMMARY_FFMPEG` / `VIDEOSUMMARY_FFPROBE` / `VIDEOSUMMARY_YTDLP` 环境变量 → `PATH` → `~/.cache/videosummary/bin` → 旧 skill 缓存。`--fix` 按随包制品清单（URL/版本/sha256/size）下载校验后原子落盘，失败不留半写产物、不覆盖已有工具。
+
+funasr/torch 体积大（约 2GB）不自动安装：缺失时给出 venv 引导命令；当前解释器缺 funasr 而候选 venv 具备时，`run`/`resume` 会 fail fast 并打印可直接执行的重启命令。
+
+`run`/`resume` 启动时按**本次实际执行的阶段集**做轻量自检：纯补摘要/全缓存复用不检查 ffmpeg 与 funasr；缺所需工具时 fail fast（退出码 `2`），不创建/改动任何任务产物。
 
 ## 配置（可选）
 
