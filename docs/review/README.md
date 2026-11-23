@@ -13,6 +13,16 @@
 
 基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收基线 [`R2-acceptance-baseline.md`](records/R2-acceptance-baseline.md)。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
 
+## M3 状态（2026-11-23）
+
+| 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
+|---|---|---|---|---|
+| M3 Gate D 设计/需求 | M3-R1 / 3 | **不通过** | Major 4（DR-M3-01/02/03/04）；Minor 3 | [`M3-R1-design-review.md`](records/M3-R1-design-review.md) |
+
+基线：[`M3-R1-baseline.md`](records/M3-R1-baseline.md)。M2 已完成；M3 轮次独立计数。
+
+**M3 下一动作**：设计方提交 `M3-R1-design-response.md` 并修订 `docs/DESIGN.md` v1.9，重点闭合 `v2s run` 端到端验收、`doctor --fix` 制品/校验/回滚、funasr 解释器探测、清缓存场景拆分，以及工具键名/结构树；然后进入 M3-R2。
+
 ## M2 状态（2026-11-23）
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
