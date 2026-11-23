@@ -1,5 +1,6 @@
 # videoSummary 评审区（Review）
 
+> **仓库级协作契约：** [`AGENTS.md`](../../AGENTS.md)（所有 Agent 的强制入口）
 > 入口：先读 [`REVIEW_PROCESS.md`](REVIEW_PROCESS.md)；需求条目查 [`REQUIREMENTS.md`](REQUIREMENTS.md)。
 
 ## 当前状态（2026-11-23）
