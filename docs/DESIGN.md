@@ -1,6 +1,6 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 版本：1.9 ｜ 状态：M3-R1 修订（落实 DR-M3-01~07，待 Gate D R2 复审） ｜ 2026-11-23
+> 版本：1.10 ｜ 状态：M3-R2 修订（落实 DR-M3-08~10，待 Gate D R3 复审） ｜ 2026-11-23
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
 > v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
 > v1.1 基线：`sha256:b416515c052811f10628f7af5d8c9f71502b30b30734a8c8f952f7e2c1ca71a1`
@@ -11,10 +11,22 @@
 > v1.6 基线：`sha256:7b09ff12fcbfeb0839e7197a3bd93153fafdcb14cef968ec4bac9d331aeb8af2`
 > v1.7 基线：`sha256:161e3918f565e1b5c9cf7957dad0bd43776e9d70b41172d1623cb7533af80218`
 > v1.8 基线：`sha256:46d0a008ab5ee14b81a8ee12aaccb93ce8a79984b12c201e75e34ab9daf23292`
+> v1.9 基线：`sha256:4f298ed93c08ea467450e72758d55c72e9128b553f9255acace5cc356c311d0d`
 
 ## 0. 变更说明（依 R-13）
 
-### 0.1 v1.8 → v1.9 变更清单（M3-R1 评审修订）
+### 0.1 v1.9 → v1.10 变更清单（M3-R2 评审修订）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §6.3B 场景② | 写明解释器前提：全场景在**选定解释器**（§7.1 顺序解析、具备 funasr）下执行，命令经 `<选定解释器> -m videosummary.cli …`（或该 venv 内 `v2s` 入口）；doctor 与 run 同一解释器口径，消除「干净 venv 缺 funasr → run 必 fail fast」矛盾 | DR-M3-08 |
+| 2 | §4.5 | 澄清 doctor 退出码按**选定解释器**口径判定；当前解释器缺 funasr 而选定解释器具备时，funasr 项记 OK 并附「run/resume 需用重启命令」提示 | DR-M3-08 |
+| 3 | §4.5 / §6.3A | LLM 配置定为**可选/非阻断**：未配置不计入缺失项、不影响退出码；A 新增第 8 条用例 | DR-M3-09 |
+| 4 | §6.3B 场景① | doctor 的 funasr 项按选定解释器口径条件化描述；写明 doctor exit 2（funasr 缺失时）为**预期状态**，验收步骤逐条独立执行、不用 `&&` 串联 | DR-M3-10 |
+
+影响分析：仅澄清 M3 验收场景的解释器口径与 doctor 退出码语义，沿用 DR-M3-03 已定的「fail fast + 重启命令、不跨解释器转发」契约，无需求方向变化；受影响代码模块不变（doctor 报告文案细化）；M1/M2 已验收行为不变。
+
+### 0.2 v1.8 → v1.9 变更清单（M3-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -27,7 +39,7 @@
 
 影响分析：仅收紧 M3 契约与验收可执行性，无需求方向变化；D-15/D-17 语义收紧；受影响代码模块增加 `deps.py`（下载器/解释器探测）、`cli.py`（doctor）；M1/M2 已验收行为不变。
 
-### 0.2 v1.7 → v1.8 变更清单（M3 设计增量）
+### 0.3 v1.7 → v1.8 变更清单（M3 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -39,7 +51,7 @@
 
 影响分析：新增 M3 的 CLI 与打包契约，并落实 M2 留项（AR-M2-01、CR-M2-01 打包侧）；不改变 M1/M2 已验收的运行时行为；受影响代码模块 `cli.py`（doctor 命令）、`deps.py`（检测/自愈）、`summarize/openai_compat.py`（模板解析顺序）、`pyproject.toml`（package data）、`prompts/`（迁移）；D-12（结构）、D-17（环境契约）语义扩展，其余 D-xx 不变。
 
-### 0.3 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
+### 0.4 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -47,7 +59,7 @@
 
 影响分析：仅措辞澄清，与 v1.4 以来的 partial 复用契约一致；代码按此实现（`shutdown(wait=True, cancel_futures=True)`）。其余 4 个 Gate C 条件（CR-M2-01/03/04/05）为实现层修补，无设计语义变化。
 
-### 0.4 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
+### 0.5 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -56,7 +68,7 @@
 
 影响分析：仅明确验收 fixture 的构造入口与第 3 条的 fixture 映射，无任何契约变化；M2 Gate D 结论（v1.5 APPROVED）不受影响。
 
-### 0.5 v1.4 → v1.5 变更清单（M2-R2 评审修订）
+### 0.6 v1.4 → v1.5 变更清单（M2-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -67,7 +79,7 @@
 
 影响分析：仅修补 M2 验收可执行性与缓存键口径，无需求方向变化；D-11/D-14 语义不变（验收方式收紧）；受影响代码模块同 v1.4 清单，另含 `tests/` 新增 M2 fixture 生成器；M1 已验收行为不变。
 
-### 0.6 v1.3 → v1.4 变更清单（M2-R1 评审修订）
+### 0.7 v1.3 → v1.4 变更清单（M2-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -80,7 +92,7 @@
 
 影响分析：仅收紧 M2 摘要链路契约，无需求方向变化；D-03/D-11/D-14 语义收紧，其余 D-xx 不变；受影响代码模块同 v1.3 清单，另含 `pipeline.py` 的 `summarizer` 注入参数与 CLI 的 `--no-summary` 优先级落实；M1 已验收行为不变。
 
-### 0.7 v1.2 → v1.3 变更清单（M2 设计增量）
+### 0.8 v1.2 → v1.3 变更清单（M2 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -93,7 +105,7 @@
 
 影响分析：仅新增 M2 摘要链路契约，不改变 M1 已验收的五阶段内核与续跑语义；受影响代码模块 `summarize/base.py`（新增 Protocol）、`summarize/openai_compat.py`（实现）、`pipeline.py`（summarize 阶段编排与补摘要入口）、`config.py`（`[llm]` 表与环境变量）、`prompts/`（新增模板）、`storage/jobs.py`（不改动，params 沿用 `summarize` 字段）；D-11（六段式）、D-14（M2 验收单）语义收紧为可自动化判定，其余 D-xx 不变。M1 已验收产物不受影响（v1.2 行为全部保留）。
 
-### 0.8 v1.1 → v1.2 变更清单
+### 0.9 v1.1 → v1.2 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -102,7 +114,7 @@
 
 影响分析：仅澄清 §4.1.1 的规则优先级与字段口径，不改变 R1 已确认的续跑目标；受影响代码模块 `segment/fixed_overlap.py`（sidecar 字段与校验）、`asr/funasr_local.py`（缓存键纳入块内容哈希）、`audio/ffmpeg.py`（内容哈希工具）；无 D-xx 语义变化。
 
-### 0.9 v1.0 → v1.1 变更清单
+### 0.10 v1.0 → v1.1 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -117,7 +129,7 @@
 | 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
 | 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
 
-### 0.10 v1.0 → v1.1 影响分析
+### 0.11 v1.0 → v1.1 影响分析
 
 - **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
 - **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
@@ -287,14 +299,14 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 - `transcript.txt`：每行 `[HH:MM:SS] 句子`，时间戳为句起点。
 - `transcript.json`：`{metadata, segments: [{start, end, text}], text}`；`start`/`end` 为浮点秒、保留原始精度。
 
-### 4.5 CLI 契约（v1.8 新增，v1.9 修订，M3）
+### 4.5 CLI 契约（v1.8 新增，v1.9/v1.10 修订，M3）
 
 **命令清单**：`v2s run` / `v2s resume`（已有，语义见 §4.1.1）+ `v2s doctor`（M3 新增）；`v2s serve` 属 M4。
 
 **`v2s doctor [--fix]`——环境自检（落实 §7.1 环境契约）**：
 
-- 逐项检测并报告 OK/缺失：Python 解释器（≥3.10）、ffmpeg/ffprobe、yt-dlp（按 §7.1 检测顺序定位）、funasr/torch（解释器口径见下）、摘要模板（包数据可读）、LLM 配置（仅报告已配置/未配置与 model 名；不打印 api_key，不做连通性调用）。
-- **funasr/torch 的解释器口径（v1.9，DR-M3-03）**：doctor 按 §7.1 的解释器顺序（`VIDEOSUMMARY_PYTHON` → `~/.cache/videosummary/venv` → 旧 skill venv → 当前解释器）解析出**选定解释器**并写入报告；对该解释器用子进程 `python -c "import funasr, torch"` 探测（不在 doctor 进程内 import）。`run`/`resume` 使用同一选择逻辑：当前解释器缺 funasr 而选定解释器具备时，fail fast 并给出可执行的重启命令（`<选定解释器> -m videosummary.cli run …`）；M3 不实现跨解释器子进程转发。
+- 逐项检测并报告 OK/缺失：Python 解释器（≥3.10）、ffmpeg/ffprobe、yt-dlp（按 §7.1 检测顺序定位）、funasr/torch（解释器口径见下）、摘要模板（包数据可读）、LLM 配置（仅报告已配置/未配置与 model 名；不打印 api_key，不做连通性调用；**LLM 为可选项：未配置不计入缺失项、不影响退出码**，v1.10 明确 DR-M3-09）。
+- **funasr/torch 的解释器口径（v1.9，DR-M3-03）**：doctor 按 §7.1 的解释器顺序（`VIDEOSUMMARY_PYTHON` → `~/.cache/videosummary/venv` → 旧 skill venv → 当前解释器）解析出**选定解释器**并写入报告；对该解释器用子进程 `python -c "import funasr, torch"` 探测（不在 doctor 进程内 import）。`run`/`resume` 使用同一选择逻辑：当前解释器缺 funasr 而选定解释器具备时，fail fast 并给出可执行的重启命令（`<选定解释器> -m videosummary.cli run …`）；M3 不实现跨解释器子进程转发。**doctor 的 funasr 项与退出码按选定解释器口径判定（v1.10 澄清，DR-M3-08）：当前解释器缺 funasr 而选定解释器具备时，funasr 项记 OK，并在报告中附「当前解释器不具备 funasr，run/resume 需使用上述重启命令」提示。**
 - 退出码：全部就绪 `0`；有缺失项 `2`。
 
 **`--fix` 下载契约（v1.9，DR-M3-02/06）**：
@@ -394,7 +406,7 @@ videoSummary/
 - **期望**：产出 `summary.md`，六段标题齐全；`run.json` 记录 model 且全文无 api_key 明文。
 - **判定**：六段齐全且非空（空段写“无”）；人工抽查“脉络”一段时间段标注与 `transcript.json` 对应；真实调用记录（脱敏）归档 `docs/review/records/evidence/m2/`。
 
-### 6.3 M3 验收单（v1.8 重写，v1.9 修订）
+### 6.3 M3 验收单（v1.8 重写，v1.9/v1.10 修订）
 
 **A. 自动化验收（可复现）**
 
@@ -407,17 +419,21 @@ videoSummary/
   4. 包数据：安装态等价路径下 `importlib.resources` 可读 `map.md.j2` / `reduce.md.j2`，且与仓库根 `prompts/` 回退副本一致；
   5. 启动自检按阶段集：纯补摘要（transcript 有效）场景不查 funasr/ffmpeg 也能进入摘要；缺 ffmpeg 且需转写时 `run` fail fast、退出码 `2`、任务目录无产物；
   6. `--fix` 流程（fake downloader）：成功安装、sha256 不匹配清理且不覆盖已有工具、重复执行幂等；
-  7. CLI smoke：`run --help` / `resume --help` / `doctor --help` 正常。
+  7. CLI smoke：`run --help` / `resume --help` / `doctor --help` 正常；
+  8. LLM 非阻断（DR-M3-09）：模拟其余项全就绪 + LLM 未配置 → doctor 报告「未配置（可选）」、不计入缺失项，退出码 `0`。
 - **判定**：全部用例通过；证据归档 `docs/review/records/evidence/m3/`。
 
-**B. 人工验收单（干净环境，v1.9 拆两场景，落实 DR-M3-01/04）**
+**B. 人工验收单（干净环境，v1.9 拆两场景，v1.10 修订，落实 DR-M3-01/04/08/09/10）**
+
+> 两场景的步骤均**逐条独立执行，不用 `&&` 串联**：doctor 的非零退出（funasr 或工具缺失时）属预期状态，不阻断后续步骤（DR-M3-10）。
 
 - **场景①：干净 venv + 保留工具缓存**（不装 funasr）：
   - 命令：干净 venv 中 `pip install .` → `v2s doctor` → `v2s resume .acceptance/m1/bv1c-out`（M2 B 复跑，验证安装后 `v2s` 入口与包内模板；任务已完成，不触发 ASR）。
-  - 期望：doctor 报告 funasr 缺失但标注“仅转写需要”；resume 命中 `summary_key` 复用或摘要重建成功，exit 0；产物布局与源码运行一致。
+  - 期望：doctor 的 funasr 项按选定解释器口径报告——本机存在具备 funasr 的候选 venv 时该项 OK（报告选定解释器，并提示当前解释器缺 funasr 时 run 需用重启命令）；不存在时报告缺失并标注「仅转写需要」，此时 doctor exit 2 为**预期状态**（DR-M3-10）。resume 命中 `summary_key` 复用或摘要重建成功，exit 0；产物布局与源码运行一致。
 - **场景②：清工具缓存 + 自愈 + `v2s run` 端到端**（Windows 真实下载）：
-  - 命令：备份并清空 `~/.cache/videosummary/bin` → `v2s doctor`（报告 ffmpeg 等缺失，exit 2）→ `v2s doctor --fix`（真实下载 + sha256 校验 + 落盘）→ `v2s run <本地 fixture 或短视频 URL> -o <新目录>`。
-  - 期望：`--fix` 后 doctor exit 0；`v2s run` 一条命令端到端 exit 0，`transcript.txt`/`summary.md`（已配置 LLM 时）齐全。
+  - **解释器前提（v1.10，DR-M3-08，选项①）**：本场景全程在**选定解释器**（按 §7.1 解释器顺序解析所得、具备 funasr/torch 的解释器；本机验收用旧 skill venv `~/.cache/video-to-summary/venv`）下执行，doctor 与 run 同一解释器口径。该解释器需可导入本包（`pip install .` 或等效 `PYTHONPATH`）；命令一律经 `<选定解释器> -m videosummary.cli …`（或该 venv 安装后的 `v2s` 入口）发出。当前 shell 的默认 python 是否为选定解释器不影响本场景结论。
+  - 命令：备份并清空 `~/.cache/videosummary/bin` → `v2s doctor`（报告 ffmpeg 等缺失，exit 2）→ `v2s doctor --fix`（真实下载 + sha256 校验 + 落盘）→ `v2s doctor`（exit 0）→ `v2s run <本地 fixture 或短视频 URL> -o <新目录>`。
+  - 期望：`--fix` 后 doctor exit 0；`v2s run` 一条命令端到端 exit 0，`transcript.txt`/`summary.md`（已配置 LLM 时）齐全。当前解释器缺 funasr 导致的 fail fast + 重启命令路径不在本场景演示，由 §6.3A 第 3 条（fake 解释器正反向场景）覆盖。
 - **判定**：两场景均达成期望；doctor/resume/run 输出与下载校验记录归档 `docs/review/records/evidence/m3/`。
 
 ### 6.4 M4 验收单
