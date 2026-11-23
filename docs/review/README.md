@@ -9,14 +9,14 @@
 |---|---|---|---|---|
 | Gate D 设计/需求 | R3 / 3 | **通过** | 无 | [`R3-design-review.md`](records/R3-design-review.md) |
 | Gate C 代码合规 | R3 / 3 | **通过** | 无（Gate C） | [`R3-code-review.md`](records/R3-code-review.md) |
-| Gate A 验收 | 未启动 | — | **AC-01**：M1 fixture/真实视频证据缺失 | 见 R3 代码报告 §5 |
+| Gate A 验收 | R1 / 3 | **不通过** | Major 1（AR-01：自动化 fixture 缺中断用例）；Minor 2（AR-02/03） | [`R1-acceptance-review.md`](records/R1-acceptance-review.md) |
 
-基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）。R1/R2 报告与基线保留为历史。复现证据：[`records/evidence/`](records/evidence/)。
+基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收证据基线 [`R1-acceptance-baseline.md`](records/R1-acceptance-baseline.md)。R1/R2 报告保留为历史。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
 
 ## 下一动作
 
-1. **编码方**：补 AC-01——`docs/DESIGN.md` §6.1A 的 1205s 合成 fixture + mock ASR 端到端用例，以及 §6.1B 的真实 B 站视频证据（`job.json`/`run.json`/`transcript.txt` 590–610s）。
-2. **评审方**：按 Gate A 验收单复核；这是独立验收门，不再自动开 Gate D/C 第 4 轮。
+1. **编码方**：补 `test_e2e_fixture.py` 的“首跑 → 中断 → 续跑 → 参数变化”中断用例；修 AR-02（断言全部块重切）与 AR-03（证据文档命令/过期说明），进入 **Gate A R2**。
+2. **评审方**：按 §6.1A/§6.1B 复核；Gate D/C 已关闭，不再开第 4 轮。
 3. **推送**：Gate A 通过后按 R-16 提交 `PUSH-REQUEST`，人工确认 commit/分支/远端后才可 push。
 
 > 操作权限（2026-11-23）：`docs/review/**`、`src/**`、`tests/**` 在 `workspace-write` 下已可写；评审与工作区内沙盒测试不再为这些操作请求完全权限。DSH 的审批是**一次性**的，没有 per-path / per-command 的“永久放行”白名单；只有写工作区外、改 ACL、装系统依赖等真正越界的操作才仍可能请求审批。

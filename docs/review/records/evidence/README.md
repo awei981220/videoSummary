@@ -1,12 +1,12 @@
 # R1/R2/R3 评审证据
 
-本目录保存 R1/R2/R3 报告引用的最小复现脚本与产物。运行前在**工作区根目录**设置：
+本目录保存 R1/R2/R3 报告与 Gate A 验收引用的最小复现脚本与产物。运行前在**工作区根目录**设置：
 
 ```powershell
 $env:PYTHONPATH='src'
 ```
 
-R2 的续跑边界证据见 [`r2/README.md`](r2/README.md)；R3 的真实 ffprobe 截断校验见 [`r3/README.md`](r3/README.md)。
+R2 的续跑边界证据见 [`r2/README.md`](r2/README.md)；R3 的真实 ffprobe 截断校验见 [`r3/README.md`](r3/README.md)；M1 验收证据见 [`m1/`](m1/)。
 
 ## CR-01 旧分块复用
 
