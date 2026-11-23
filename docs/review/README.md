@@ -17,11 +17,13 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M2 Gate D 设计/需求 | M2-R3 / 3 | **通过（带 2 个 Minor 条件）** | DR-M2-11/12 进入 Gate C 验证 | [`M2-R3-design-review.md`](records/M2-R3-design-review.md) |
+| M2 Gate D 设计/需求 | M2-R3 / 3 | **通过（带 2 个 Minor 条件）** | DR-M2-11/12 已关闭 | [`M2-R3-design-review.md`](records/M2-R3-design-review.md) |
+| M2 Gate C 代码合规 | M2-C1 / 3 | **通过（带 5 个 Minor 条件）** | CR-M2-01–05 | [`M2-C1-code-review.md`](records/M2-C1-code-review.md) |
+| M2 Gate A 验收 | 未启动 | — | 真实 LLM B 尚未执行 | — |
 
-基线：[`M2-R3-baseline.md`](records/M2-R3-baseline.md)。M2 设计定稿 v1.5；R1/R2 报告保留为历史。M1 已交付并推送。
+基线：[`M2-R3-baseline.md`](records/M2-R3-baseline.md)、[`M2-C1-baseline.md`](records/M2-C1-baseline.md)。M1 已交付并推送。
 
-**M2 下一动作**：进入 M2 编码（Gate C）。编码/验收必须落实两个条件：① M2 fixture 的入口（直接 `summarize` / 预置 transcript / mock ASR 三选一并写清）；② 验收 A 第 3 条用 M2 多片 fixture，在片 0 成功后失败，证明 partial 复用。
+**M2 下一动作**：处理 Gate C 的 5 个 Minor（prompts 打包路径、并发失败语义、空段校验、run.json model、README 进度），然后用真实 LLM 跑 M2 B（`v2s resume <M1 任务目录>`）并归档 `docs/review/records/evidence/m2/`，进入 Gate A。
 
 ## 交付状态
 
