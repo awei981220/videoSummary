@@ -1,13 +1,27 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 版本：1.2 ｜ 状态：R2 复审修订（Gate D 带条件通过，落实 DR-09） ｜ 2026-11-23
+> 版本：1.3 ｜ 状态：M2 设计增量（待 Gate D 评审） ｜ 2026-11-23
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
 > v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
 > v1.1 基线：`sha256:b416515c052811f10628f7af5d8c9f71502b30b30734a8c8f952f7e2c1ca71a1`
+> v1.2 基线：`sha256:f1a7ecc93db230ec897e4c67bd22261cad317dc085e3a1e2a54bf306bacd940d`
 
 ## 0. 变更说明（依 R-13）
 
-### 0.1 v1.1 → v1.2 变更清单
+### 0.1 v1.2 → v1.3 变更清单（M2 设计增量）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §2 | 决策表新增一行：M2 摘要行为（配置即摘要、未配置跳过、done 可补摘要） | M2 增量 |
+| 2 | §4.1.1 规则 1 | “done 且缺 summary.md 可补摘要”从“M2 起生效”落地为正式契约，含未配置时的 no-op 语义 | M2 增量 |
+| 3 | §4.1.1 规则 5 | 新增 `summary/` 产物的复用/失效条件（片级 partial 缓存 + 整篇失效条件） | M2 增量 |
+| 4 | §4.3 | 展开为完整摘要契约：Summarizer Protocol、LLM 配置契约（含密钥不落盘）、失败/重试语义、片级缓存键、脱敏规则 | M2 增量 |
+| 5 | §5 | 结构树补 `prompts/`（jinja2 模板目录） | M2 增量 |
+| 6 | §6.2 | M2 验收单重写为 A（自动化 mock LLM）+ B（真实 LLM 人工验收） | M2 增量 |
+
+影响分析：仅新增 M2 摘要链路契约，不改变 M1 已验收的五阶段内核与续跑语义；受影响代码模块 `summarize/base.py`（新增 Protocol）、`summarize/openai_compat.py`（实现）、`pipeline.py`（summarize 阶段编排与补摘要入口）、`config.py`（`[llm]` 表与环境变量）、`prompts/`（新增模板）、`storage/jobs.py`（不改动，params 沿用 `summarize` 字段）；D-11（六段式）、D-14（M2 验收单）语义收紧为可自动化判定，其余 D-xx 不变。M1 已验收产物不受影响（v1.2 行为全部保留）。
+
+### 0.2 v1.1 → v1.2 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -16,7 +30,7 @@
 
 影响分析：仅澄清 §4.1.1 的规则优先级与字段口径，不改变 R1 已确认的续跑目标；受影响代码模块 `segment/fixed_overlap.py`（sidecar 字段与校验）、`asr/funasr_local.py`（缓存键纳入块内容哈希）、`audio/ffmpeg.py`（内容哈希工具）；无 D-xx 语义变化。
 
-### 0.2 v1.0 → v1.1 变更清单
+### 0.3 v1.0 → v1.1 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -31,7 +45,7 @@
 | 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
 | 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
 
-### 0.3 v1.0 → v1.1 影响分析
+### 0.4 v1.0 → v1.1 影响分析
 
 - **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
 - **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
@@ -54,6 +68,7 @@
 | 接口清单（v1.1） | **五个 Protocol：Ingest / Audio / Segmenter / ASR / Summarizer** |
 | 任务目录（v1.1） | **CLI `-o` 即任务目录本身**（job_id = 目录名）；Web 服务用固定 jobs 根 + 生成 job_id |
 | M1 摘要行为（v1.1） | **M1 一律跳过摘要并明确提示**（无论 LLM 是否配置），摘要实现属 M2 |
+| M2 摘要行为（v1.3） | **配置 LLM 即执行摘要；未配置则跳过并明确提示**（stage 仍 `done`）；`done` 且缺 `summary.md` 的任务可用 `resume` 补摘要 |
 
 ## 3. Non-goals（v0.1 明确不做）
 
@@ -112,7 +127,7 @@ Web 多用户、GPU 加速、说话人分离、字幕导出（SRT/VTT）、翻�
 
 #### 4.1.1 续跑契约（v1.1 新增，DR-02）
 
-1. **可续跑状态集**：非终态（`queued`…`summarizing`）与 `failed` 可续跑；`done` 且缺 `summary.md` 的任务允许“补摘要”（只执行 summarize 阶段，M2 起生效）；`done` 且产物齐全时 `resume` 为 no-op，直接报告产物位置。
+1. **可续跑状态集**：非终态（`queued`…`summarizing`）与 `failed` 可续跑；`done` 且缺 `summary.md` 的任务允许“补摘要”（只执行 summarize 阶段，契约见 §4.3）；`done` 且产物齐全时 `resume` 为 no-op，直接报告产物位置。
 2. **参数持久化**：首次 `run` 把 `params` 写入 `job.json`；`resume` 一律使用 `job.json` 的 `params`，不接受命令行覆盖（要改参数请用 `run` 重跑该目录）。
 3. **`run` 复用已有任务目录**：`source` 相同 → 以本次 CLI 参数为准更新 `params`，下游产物按签名机制自动失效重建；`source` 不同 → **fail fast** 报错退出，不得静默混用。
 4. **恢复语义**：“从最后完成的阶段恢复”= 启动时逐阶段校验产物有效性，跳过仍有效的阶段，从第一个失效阶段继续；一旦某阶段失效，其下游阶段强制重跑（级联失效）。`job.json` 的 `stage` 只随**实际执行**的阶段推进，不因复用产物而回退。**优先级（v1.2，DR-09）**：规则 4 高于规则 5 的缓存复用——上游失效/重切时，下游缓存必须失效或强制重跑；实现上以内容哈希保证（sidecar 记录源音频内容哈希、ASR 缓存键纳入块内容哈希），内容变化即自动失效。
@@ -121,7 +136,8 @@ Web 多用户、GPU 加速、说话人分离、字幕导出（SRT/VTT）、翻�
    - `audio.wav`：存在且可探测时长 > 0 → 复用；probe 异常视为失效并重做归一化；归一化写临时文件后 `os.replace`，不留半写产物。
    - `chunks/`：每块附带 sidecar `chunk_XXXX.json`，记录 segmenter 签名、`window_start/end`、**源音频时长**、**源音频内容哈希**、**块自身可解码时长**（v1.2 口径，DR-09）；复用前 probe 块自身，时长与 sidecar 一致且与窗口长度吻合；任一不匹配 → 重切该块（`-y` 覆盖），孤儿块文件不参与合并。
    - `asr/`：缓存签名（backend / model / language / hotwords / segmenter 签名）**+ 块内容哈希**一致 → 复用；否则重转该块（v1.2，DR-09）。
-   - `transcript.{txt,json}` / `summary.md`：由上游产物重建，不作为续跑依据。
+   - `transcript.{txt,json}`：由上游产物重建，不作为续跑依据。
+   - `summary/`（v1.3，M2）：片级 partial 缓存 `summary/part_XXXX.json`，缓存键 = 片内容哈希 + map 模板哈希 + model + language，一致 → 复用，否则重算该片；`summary.md` 在 transcript.json 内容哈希、reduce 模板哈希、model、切片参数任一变化时整篇重算（其全部 partial 同步失效）。级联失效优先级同规则 4：transcript 重建 ⇒ summary 强制重算。
 
 ### 4.2 重叠分块算法（边界损伤修复）
 
@@ -163,7 +179,27 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 
 空值规则：该段无内容时保留标题，正文写“无”。
 
-**模板契约（v1.1）**：`prompts/` 下 jinja2 模板；map 模板变量 `{{ chunk_text }}` `{{ chunk_index }}` `{{ chunk_count }}`；reduce 模板变量 `{{ title }}` `{{ partials }}`；每次 LLM 调用前渲染。
+**模板契约（v1.1）**：`prompts/` 下 jinja2 模板；map 模板变量 `{{ chunk_text }}` `{{ chunk_index }}` `{{ chunk_count }}`；reduce 模板变量 `{{ title }}` `{{ partials }}`；每次 LLM 调用前渲染。**模板哈希**：模板文件内容的 sha256（取前 16 位），参与缓存键（见下）。
+
+**Summarizer 接口契约（v1.3）**：`Summarizer` Protocol 包含两个方法——
+
+- `summarize(segments, work_dir, *, title=None) -> Path`：对全局句段执行 切片 → map（逐片，带 partial 缓存）→ reduce（六段式）→ 写出 `summary.md` 并返回其路径；幂等，可中断续跑。
+- `signature() -> dict`：摘要器签名（backend / model / 切片参数 / map 与 reduce 模板哈希），用于 partial 缓存键与 `run.json` 记录。
+
+**LLM 配置契约（v1.3）**：
+
+- 配置来源与优先级（高 → 低）：环境变量 `VIDEOSUMMARY_LLM_BASE_URL` / `VIDEOSUMMARY_LLM_API_KEY` / `VIDEOSUMMARY_LLM_MODEL` → `~/.videosummary/config.toml` 的 `[llm]` 表（`base_url` / `api_key` / `model`，可选 `timeout_seconds`（默认 60）、`max_retries`（默认 3）、`max_tokens`）。
+- **密钥不落盘**：`api_key` 不写入 `job.json` / `run.json` / 任何任务目录产物；CLI 不提供 api_key 参数；日志与证据中密钥仅显示前 4 位 + `***`。
+- LLM 连接参数视为环境配置而非任务参数：`job.json` 的 `params` 只记录 `summarize`（bool），不记录 model/base_url；model 名（非密钥）可入 `run.json` 与 partial 缓存键。
+- **未配置语义**（三要素缺一即未配置）：`run` 时跳过摘要并明确提示（stage 仍 `done`）；`resume` 补摘要时提示“未配置 LLM，无法补摘要”并保持 `done`，不视为错误。
+
+**失败与重试语义（v1.3）**：
+
+- 网络错误 / 5xx / 429：指数退避重试（1s、2s、4s…，最多 `max_retries` 次）。
+- 4xx（鉴权、参数错误）：不重试，`stage=failed`，`error` 含 HTTP 状态码与脱敏后的信息。
+- 重试耗尽或不可重试错误：`stage=failed`；`resume` 复用已完成 partial，只补未完成片与 reduce。
+
+**片级缓存与续跑（v1.3）**：map 阶段逐片落盘 `summary/part_XXXX.json`（含缓存键与片摘要文本）；summarize 中断后 resume 时缓存键一致的片直接复用（mtime 不变），只补缺失片；reduce 不缓存（输入齐了才算，成本为单次调用）。
 
 ### 4.4 输出与时间戳格式（v1.1 新增，DR-06）
 
@@ -193,6 +229,7 @@ videoSummary/
 │   ├── summarize/ base / openai_compat  # ★ OpenAI 兼容摘要（M2；M1 为跳过桩）
 │   ├── storage/  jobs               # job.json 状态机 + params 持久化
 │   └── transcript.py         # 逐字稿写出
+├── prompts/                  # jinja2 摘要模板（map.md.j2 / reduce.md.j2）
 └── tests/                    # 纯逻辑单测（不依赖 ffmpeg/模型）
 ```
 
@@ -221,12 +258,26 @@ videoSummary/
 - **期望**：任务最终 `done`；`transcript.txt` 在 590–610s 区间句子完整连续（无半句、无缺段）；续跑未重做已完成的下载/转写。
 - **判定**：人工核对 `transcript.txt` 590–610s 片段；`job.json`/`run.json`/`transcript.{txt,json}` 归档 `docs/review/records/evidence/`。
 
-### 6.2 M2 验收单
+### 6.2 M2 验收单（v1.3 重写）
 
-- **输入**：M1 产物目录 + 人工届时指定的 LLM 配置。
-- **命令**：`v2s resume ./out`（补摘要）。
-- **期望**：产出 `summary.md`，六段标题齐全（概览/要点/脉络/细节/观点/行动）。
-- **判定**：六段齐全且非空（空段写“无”）；人工抽查“脉络”一段与逐字稿对应；真实调用记录（脱敏）归档。
+**A. 自动化验收（可复现，mock LLM）**
+
+- **输入**：M1 fixture 产物（合成 1205s 音频 + mock ASR 的 transcript）；Summarizer 用可控 mock（按片返回固定六段式 partial，可注入指定片抛异常）。
+- **命令**：`PYTHONPATH=src python -m unittest discover -s tests -p "test_summarize*.py" -v`。
+- **期望**：
+  1. 六段式：`summary.md` 六个二级标题齐全且顺序固定（概览/要点/脉络/细节/观点/行动），空段写“无”；
+  2. 模板渲染：map 模板收到 `chunk_text`（片内每句带 `[HH:MM:SS]`）/`chunk_index`/`chunk_count`，reduce 模板收到 `title`/`partials`；
+  3. 中断续跑：map 中途抛异常 → `stage=failed` → `resume` 后已完成 partial 复用（mtime 不变）、只补未完成片、最终 `done`；
+  4. 缓存失效：map 模板或 model 变化 → 全部 partial 重算；
+  5. 未配置 LLM：跳过摘要并提示、`stage=done`、无 `summary.md`；`resume` 补摘要提示未配置且不报错。
+- **判定**：全部用例通过；证据（命令 + 输出）归档 `docs/review/records/evidence/m2/`。
+
+**B. 真实 LLM 验收（人工验收单）**
+
+- **输入**：M1 已验收真实视频任务目录（BV1cAyYzxEaT）+ 人工届时指定的 LLM 配置（base_url / api_key / model）。
+- **命令**：`v2s resume <任务目录>`（补摘要）。
+- **期望**：产出 `summary.md`，六段标题齐全；`run.json` 记录 model 且全文无 api_key 明文。
+- **判定**：六段齐全且非空（空段写“无”）；人工抽查“脉络”一段时间段标注与 `transcript.json` 对应；真实调用记录（脱敏）归档 `docs/review/records/evidence/m2/`。
 
 ### 6.3 M3 验收单
 
