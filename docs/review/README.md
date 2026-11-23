@@ -17,11 +17,11 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M2 Gate D 设计/需求 | M2-R2 / 3 | **不通过** | Major 1（DR-M2-07 并发 fixture）；Minor 3 | [`M2-R2-design-review.md`](records/M2-R2-design-review.md) |
+| M2 Gate D 设计/需求 | M2-R3 / 3 | **通过（带 2 个 Minor 条件）** | DR-M2-11/12 进入 Gate C 验证 | [`M2-R3-design-review.md`](records/M2-R3-design-review.md) |
 
-基线：[`M2-R2-baseline.md`](records/M2-R2-baseline.md)。M2-R1 的 4 Major/2 Minor 已基本闭合；R1/R2 报告保留为历史。M1 已交付并推送。
+基线：[`M2-R3-baseline.md`](records/M2-R3-baseline.md)。M2 设计定稿 v1.5；R1/R2 报告保留为历史。M1 已交付并推送。
 
-**M2 下一动作**：设计方提交 `M2-R2-design-response.md` 并修订 `docs/DESIGN.md` v1.5，重点修复“M1 fixture 单片 vs 并发 ≥2 片”的验收矛盾，并闭合 DR-M2-08/09/10；然后进入 **M2-R3**（最后一轮）。
+**M2 下一动作**：进入 M2 编码（Gate C）。编码/验收必须落实两个条件：① M2 fixture 的入口（直接 `summarize` / 预置 transcript / mock ASR 三选一并写清）；② 验收 A 第 3 条用 M2 多片 fixture，在片 0 成功后失败，证明 partial 复用。
 
 ## 交付状态
 
