@@ -20,6 +20,7 @@ v2s resume ./out
 base_url = ""   # OpenAI 兼容接口，如 https://api.moonshot.cn/v1
 api_key  = ""
 model    = ""
+# 可选：timeout_seconds = 60  max_retries = 3  max_tokens = 4096  map_workers = 4
 ```
 
-留空则跳过摘要阶段，只产出逐字稿。注意：摘要属 M2 里程碑，M1 阶段**无论是否配置 LLM 都跳过摘要**并明确提示；M2 起配置后可用 `v2s resume` 补齐摘要。
+留空则跳过摘要阶段，只产出逐字稿。配置 LLM 后：`v2s run` 自动产出六段式 `summary.md`；已完成的旧任务可用 `v2s resume <目录>` 补摘要（`--no-summary` 跑过的任务需用 `v2s run` 同源重跑并去掉该开关）。api_key 不会写入任何任务产物或日志。环境变量 `VIDEOSUMMARY_LLM_BASE_URL` / `VIDEOSUMMARY_LLM_API_KEY` / `VIDEOSUMMARY_LLM_MODEL` 优先于配置文件。

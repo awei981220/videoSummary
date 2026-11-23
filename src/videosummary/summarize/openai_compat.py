@@ -1,29 +1,265 @@
-"""OpenAI 兼容摘要器（M2 实现调用逻辑，M1 仅搭好骨架与配置检查）。
+"""OpenAI 兼容摘要器（M2）：map-reduce + 片级缓存 + 原子写。
 
-配置来源：~/.videosummary/config.toml 的 [llm] 段，或环境变量
-VIDEOSUMMARY_LLM_BASE_URL / VIDEOSUMMARY_LLM_API_KEY / VIDEOSUMMARY_LLM_MODEL。
-未配置时 is_configured=False，pipeline 会跳过摘要阶段并给出提示。
+契约来源：docs/DESIGN.md v1.5 §4.3 / §4.1.1 规则 5。
+- 切片：句段累积约 3000 字符/片，句边界断开，片内每句保留 [HH:MM:SS]；
+- map：片级并行（map_workers，默认 4），逐片 partial 落盘 summary/part_XXXX.json；
+- reduce：六段式（概览/要点/脉络/细节/观点/行动），落盘前校验标题与顺序；
+- 缓存键：partial = 片内容哈希 + map 模板哈希 + model + language + max_tokens；
+  整篇 summary_key = transcript 哈希 + signature()（见 §4.1.1 规则 5）；
+- 原子写：partial / summary.md / summary_key.json 均临时文件 + os.replace；
+- 重试：网络错误 / 429 / 5xx 指数退避（最多 max_retries 次）；4xx 不重试；
+- 密钥不落盘：api_key 只进 HTTP 头，不入任何产物与日志。
+
+测试注入缝：构造参数 chat_fn（prompt -> str），绕过 HTTP 调用；
+与 pipeline 的 summarizer= 注入配合，全程无需 monkeypatch。
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Callable
+
+from jinja2 import Environment, FileSystemLoader
+
 from ..config import LLMConfig
 from ..models import Segment
 
+SECTIONS = ("概览", "要点", "脉络", "细节", "观点", "行动")
+DEFAULT_SLICE_CHARS = 3000
+PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts"
+
+ChatFn = Callable[[str], str]
+
+
+def _hash_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _fmt_time(seconds: float) -> str:
+    whole = max(0, int(seconds))  # 秒级向下截断（§4.4）
+    return f"{whole // 3600:02d}:{(whole % 3600) // 60:02d}:{whole % 60:02d}"
+
+
+def _atomic_write(path: Path, content: str) -> None:
+    """临时文件 + os.replace，不留半写产物（与 audio.wav 同一纪律）。"""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def slice_segments(segments: list[Segment], max_chars: int = DEFAULT_SLICE_CHARS) -> list[list[Segment]]:
+    """按纯文本字符数切片，句边界断开（§4.3 切片规则）。"""
+    slices: list[list[Segment]] = []
+    current: list[Segment] = []
+    current_len = 0
+    for seg in segments:
+        text_len = len(seg.text.strip())
+        if current and current_len + text_len > max_chars:
+            slices.append(current)
+            current, current_len = [], 0
+        current.append(seg)
+        current_len += text_len
+    if current:
+        slices.append(current)
+    return slices
+
+
+def slice_text(slice_: list[Segment]) -> str:
+    """片内文本：每句一行，[HH:MM:SS] 时间戳开头。"""
+    return "\n".join(f"[{_fmt_time(s.start)}] {s.text.strip()}" for s in slice_)
+
+
+def validate_sections(markdown: str) -> bool:
+    """校验六个二级标题齐全且顺序固定（DR-M2-04）。"""
+    pos = -1
+    for name in SECTIONS:
+        found = markdown.find(f"## {name}")
+        if found < 0 or found < pos:
+            return False
+        pos = found
+    return True
+
+
+class _RetryableError(Exception):
+    """网络错误 / 429 / 5xx，可按指数退避重试。"""
+
 
 class OpenAICompatSummarizer:
-    def __init__(self, config: LLMConfig):
+    def __init__(
+        self,
+        config: LLMConfig,
+        *,
+        language: str | None = None,
+        slice_chars: int = DEFAULT_SLICE_CHARS,
+        prompts_dir: Path = PROMPTS_DIR,
+        chat_fn: ChatFn | None = None,
+    ):
         self.config = config
+        self.language = language
+        self.slice_chars = slice_chars
+        self.prompts_dir = Path(prompts_dir)
+        self._chat: ChatFn = chat_fn or self._http_chat
 
     @property
     def is_configured(self) -> bool:
         return self.config.configured
 
-    def summarize(self, segments: list[Segment], *, title: str = "") -> str:
+    # ---- 签名与缓存键（§4.1.1 规则 5 / §4.3）----
+
+    def _template_hash(self, name: str) -> str:
+        return hashlib.sha256((self.prompts_dir / name).read_bytes()).hexdigest()[:16]
+
+    def signature(self) -> dict:
+        """summary_key 的摘要侧字段（v1.5，含 language）。"""
+        return {
+            "backend": "openai_compat",
+            "model": self.config.model,
+            "language": self.language or "auto",
+            "slice_chars": self.slice_chars,
+            "max_tokens": self.config.max_tokens,
+            "map_template": self._template_hash("map.md.j2"),
+            "reduce_template": self._template_hash("reduce.md.j2"),
+        }
+
+    def summary_key(self, transcript_hash: str) -> dict:
+        return {"transcript_hash": transcript_hash, **self.signature()}
+
+    def _partial_key(self, slice_: list[Segment]) -> dict:
+        sig = self.signature()
+        return {
+            "slice_hash": _hash_text(slice_text(slice_)),
+            "map_template": sig["map_template"],
+            "model": sig["model"],
+            "language": sig["language"],
+            "max_tokens": sig["max_tokens"],
+        }
+
+    def summary_valid(self, work_dir: Path, segments: list[Segment]) -> bool:
+        """resume 复用判定：summary.md 存在、六段完整、summary_key 一致。"""
+        summary_md = Path(work_dir) / "summary.md"
+        key_file = Path(work_dir) / "summary" / "summary_key.json"
+        if not summary_md.is_file() or not key_file.is_file():
+            return False
+        try:
+            if not validate_sections(summary_md.read_text(encoding="utf-8")):
+                return False
+            stored = json.loads(key_file.read_text(encoding="utf-8"))
+        except Exception:
+            return False  # 损坏一律视为失效（DR-M2-04）
+        transcript_hash = _hash_text(json.dumps([s.to_dict() for s in segments], ensure_ascii=False))
+        return stored == self.summary_key(transcript_hash)
+
+    # ---- 主流程 ----
+
+    def summarize(
+        self, segments: list[Segment], work_dir: Path, *, title: str | None = None
+    ) -> Path:
         if not self.is_configured:
             raise RuntimeError(
                 "LLM 未配置：请在 ~/.videosummary/config.toml 填写 [llm] "
                 "base_url / api_key / model，或用 VIDEOSUMMARY_LLM_* 环境变量"
             )
-        # TODO(M2): map-reduce —— 按时间窗切片 → 各片并行摘要 → 六段式合并
-        raise NotImplementedError("M2 实现：map-reduce 摘要")
+        work_dir = Path(work_dir)
+        summary_dir = work_dir / "summary"
+        summary_dir.mkdir(parents=True, exist_ok=True)
+
+        slices = slice_segments(segments, self.slice_chars)
+        partials = self._map(slices, summary_dir)
+        markdown = self._reduce(partials, title=title or "")
+        if not validate_sections(markdown):
+            raise RuntimeError("reduce 结果未通过六段式完整性校验（缺标题或顺序错误），未落盘")
+
+        out = work_dir / "summary.md"
+        _atomic_write(out, markdown)
+        transcript_hash = _hash_text(json.dumps([s.to_dict() for s in segments], ensure_ascii=False))
+        _atomic_write(
+            summary_dir / "summary_key.json",
+            json.dumps(self.summary_key(transcript_hash), ensure_ascii=False, indent=2),
+        )
+        return out
+
+    def _map(self, slices: list[list[Segment]], summary_dir: Path) -> list[str]:
+        results: list[str | None] = [None] * len(slices)
+
+        def work(index: int, slice_: list[Segment]) -> str:
+            cache = summary_dir / f"part_{index:04d}.json"
+            key = self._partial_key(slice_)
+            if cache.is_file():
+                try:
+                    data = json.loads(cache.read_text(encoding="utf-8"))
+                    if data.get("key") == key and isinstance(data.get("text"), str):
+                        return data["text"]  # 缓存命中（mtime 不变）
+                except Exception:
+                    pass  # 半写/损坏 partial 视为 miss（DR-M2-04）
+            prompt = self._render(
+                "map.md.j2",
+                chunk_text=slice_text(slice_),
+                chunk_index=index + 1,
+                chunk_count=len(slices),
+            )
+            text = self._chat(prompt)
+            _atomic_write(cache, json.dumps({"key": key, "text": text}, ensure_ascii=False))
+            return text
+
+        workers = max(1, self.config.map_workers)
+        pool = ThreadPoolExecutor(max_workers=workers)
+        futures = {pool.submit(work, i, s): i for i, s in enumerate(slices)}
+        try:
+            for future in as_completed(futures):
+                results[futures[future]] = future.result()  # 按片序回填，与完成顺序无关
+        except BaseException:
+            # 中断语义（§4.3 并发模型）：排队中的片取消、在飞片作废（结果不落盘），
+            # 已落盘 partial 保留——resume 只补缺失片
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+        else:
+            pool.shutdown(wait=True)
+        return [r or "" for r in results]
+
+    def _reduce(self, partials: list[str], *, title: str) -> str:
+        prompt = self._render("reduce.md.j2", title=title, partials="\n\n".join(partials))
+        return self._chat(prompt)
+
+    def _render(self, name: str, **variables) -> str:
+        env = Environment(
+            loader=FileSystemLoader(self.prompts_dir),
+            autoescape=False,
+            keep_trailing_newline=True,
+        )
+        return env.get_template(name).render(**variables)
+
+    # ---- HTTP 调用（真实 LLM；测试经 chat_fn 注入绕过）----
+
+    def _http_chat(self, prompt: str) -> str:
+        import httpx  # 惰性导入：纯逻辑测试经 chat_fn 注入，不强依赖 httpx 安装
+
+        last_error: Exception | None = None
+        for attempt in range(self.config.max_retries + 1):
+            try:
+                resp = httpx.post(
+                    f"{self.config.base_url.rstrip('/')}/chat/completions",
+                    headers={"Authorization": f"Bearer {self.config.api_key}"},
+                    json={
+                        "model": self.config.model,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "max_tokens": self.config.max_tokens,
+                    },
+                    timeout=self.config.timeout_seconds,
+                )
+                if resp.status_code == 200:
+                    return resp.json()["choices"][0]["message"]["content"]
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    raise _RetryableError(f"HTTP {resp.status_code}")
+                raise RuntimeError(  # 4xx：不重试；响应体截断展示，头（含密钥）不入错误
+                    f"LLM 请求失败（HTTP {resp.status_code}，不重试）：{resp.text[:200]}"
+                )
+            except (httpx.TransportError, _RetryableError) as exc:
+                last_error = exc
+                if attempt < self.config.max_retries:
+                    time.sleep(2**attempt)  # 指数退避：1s、2s、4s…
+        raise RuntimeError(f"LLM 请求重试耗尽（{self.config.max_retries} 次）：{last_error}")

@@ -21,11 +21,19 @@ DEFAULT_CACHE = Path.home() / ".cache" / "videosummary"
 
 @dataclass
 class LLMConfig:
-    """OpenAI 兼容接口配置。base_url/api_key 为空即视为未配置。"""
+    """OpenAI 兼容接口配置。base_url/api_key/model 缺一即视为未配置。
+
+    数值项（timeout_seconds / max_retries / max_tokens / map_workers）
+    仅来自 config.toml 的 [llm] 表；环境变量只覆盖三要素（docs/DESIGN.md §4.3）。
+    """
 
     base_url: str = ""
     api_key: str = ""
     model: str = ""
+    timeout_seconds: int = 60
+    max_retries: int = 3
+    max_tokens: int = 4096
+    map_workers: int = 4
 
     @property
     def configured(self) -> bool:
@@ -48,6 +56,10 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
             base_url=llm_data.get("base_url", ""),
             api_key=llm_data.get("api_key", ""),
             model=llm_data.get("model", ""),
+            timeout_seconds=int(llm_data.get("timeout_seconds", 60)),
+            max_retries=int(llm_data.get("max_retries", 3)),
+            max_tokens=int(llm_data.get("max_tokens", 4096)),
+            map_workers=int(llm_data.get("map_workers", 4)),
         ),
         cache_dir=Path(data.get("cache_dir", str(DEFAULT_CACHE))).expanduser(),
     )

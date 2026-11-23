@@ -57,12 +57,14 @@ def run_pipeline(
     audio_backend=None,
     segmenter=None,
     asr_backend=None,
+    summarizer=None,
 ) -> Path:
     """端到端执行，返回 transcript.txt 路径。
 
-    audio_backend / segmenter / asr_backend 可注入替换实现（默认
-    FfmpegAudioBackend / FixedOverlapSegmenter / FunAsrLocalBackend），
-    供测试与未来扩展使用（D-08 接口可替换）。
+    audio_backend / segmenter / asr_backend / summarizer 可注入替换实现
+    （默认 FfmpegAudioBackend / FixedOverlapSegmenter / FunAsrLocalBackend /
+    OpenAICompatSummarizer），供测试与未来扩展使用（D-08 接口可替换；
+    summarizer 注入点见 docs/DESIGN.md §4.3，DR-M2-05）。
     """
     output = output_dir.expanduser().resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -186,16 +188,27 @@ def run_pipeline(
         }
         txt_path, _ = write_transcript(output, segments, metadata)
 
-        # ⑥ 摘要：M1 一律跳过（docs/DESIGN.md §2，M2 实现）
+        # ⑥ 摘要（M2，docs/DESIGN.md §4.3 / §2 / §4.1.1 规则 1）
         cfg = load_config()
-        summarizer = OpenAICompatSummarizer(cfg.llm)
-        if summarize:
-            note = (
-                "摘要为 M2 里程碑功能，M1 跳过（--no-summary 可关闭此提示）"
-                if summarizer.is_configured
-                else "LLM 未配置，跳过摘要（M2 起配置后可用 resume 补齐）"
-            )
+        if summarizer is None:
+            summarizer = OpenAICompatSummarizer(cfg.llm, language=language)
+        summary_md = output / "summary.md"
+        summary_valid_fn = getattr(summarizer, "summary_valid", None)
+        if not summarize:
+            # DR-M2-01：--no-summary 优先级最高；DR-M2-10：旧摘要保留并提示
+            note = "已关闭摘要（summarize=false）"
+            if summary_md.exists():
+                note += "；旧摘要仍保留在任务目录（summary.md）"
             on_event(JobStage.SUMMARIZING, note)
+        elif not getattr(summarizer, "is_configured", True):
+            on_event(JobStage.SUMMARIZING, "LLM 未配置，跳过摘要（配置后可用 resume 补齐）")
+        elif summary_md.exists() and callable(summary_valid_fn) and summary_valid_fn(output, segments):
+            on_event(JobStage.SUMMARIZING, "复用已有 summary.md（summary_key 一致）")
+        else:
+            job.set_stage(JobStage.SUMMARIZING)
+            on_event(JobStage.SUMMARIZING, "map-reduce 摘要中…")
+            summarizer.summarize(segments, output, title=metadata["title"])
+            on_event(JobStage.SUMMARIZING, "摘要完成：summary.md")
 
         # ⑦ 运行清单
         manifest = metadata | {
@@ -204,6 +217,7 @@ def run_pipeline(
             "python": sys.version.split()[0],
             "chunk_count": len(plans),
             "params": params,
+            "llm_model": cfg.llm.model or None,  # model 可入清单；api_key 永不落盘（§4.3）
         }
         (output / "run.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"

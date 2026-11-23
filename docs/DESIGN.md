@@ -1,16 +1,26 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 版本：1.5 ｜ 状态：M2-R2 修订（落实 DR-M2-07~10，待 Gate D R3 复审） ｜ 2026-11-23
+> 版本：1.6 ｜ 状态：M2 编码实施（Gate D 已于 v1.5 关闭；本版落实 DR-M2-11/12 Gate C 条件） ｜ 2026-11-23
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
 > v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
 > v1.1 基线：`sha256:b416515c052811f10628f7af5d8c9f71502b30b30734a8c8f952f7e2c1ca71a1`
 > v1.2 基线：`sha256:f1a7ecc93db230ec897e4c67bd22261cad317dc085e3a1e2a54bf306bacd940d`
 > v1.3 基线：`sha256:7d015657a3ae59a5539ef1788e1071652fbfbc79b5a19fc83dcacb3465da50fa`
 > v1.4 基线：`sha256:9b60f2e0fc7188acea72b469b44db96e6051757478082752bb25ceeb8a88bab0`
+> v1.5 基线：`sha256:dc613895ff51a19b87cfc6f0b0ff9b6163857849ba88ad95226634e814d6c014`
 
 ## 0. 变更说明（依 R-13）
 
-### 0.1 v1.4 → v1.5 变更清单（M2-R2 评审修订）
+### 0.1 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §6.2A 输入 | M2 fixture 入口三选一定案为**选项③**：由 mock ASR 在信任区内产生 120 句 × 约 110 字符的长 transcript，走完整 `run_pipeline`（不新增“预置 transcript”入口） | DR-M2-11 |
+| 2 | §6.2A 第 3 条 | 中断续跑断言显式绑定 M2 fixture：片 0 成功后片 1 抛异常，resume 断言片 0 partial mtime 不变、只补片 1+ | DR-M2-12 |
+
+影响分析：仅明确验收 fixture 的构造入口与第 3 条的 fixture 映射，无任何契约变化；M2 Gate D 结论（v1.5 APPROVED）不受影响。
+
+### 0.2 v1.4 → v1.5 变更清单（M2-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -21,7 +31,7 @@
 
 影响分析：仅修补 M2 验收可执行性与缓存键口径，无需求方向变化；D-11/D-14 语义不变（验收方式收紧）；受影响代码模块同 v1.4 清单，另含 `tests/` 新增 M2 fixture 生成器；M1 已验收行为不变。
 
-### 0.2 v1.3 → v1.4 变更清单（M2-R1 评审修订）
+### 0.3 v1.3 → v1.4 变更清单（M2-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -34,7 +44,7 @@
 
 影响分析：仅收紧 M2 摘要链路契约，无需求方向变化；D-03/D-11/D-14 语义收紧，其余 D-xx 不变；受影响代码模块同 v1.3 清单，另含 `pipeline.py` 的 `summarizer` 注入参数与 CLI 的 `--no-summary` 优先级落实；M1 已验收行为不变。
 
-### 0.3 v1.2 → v1.3 变更清单（M2 设计增量）
+### 0.4 v1.2 → v1.3 变更清单（M2 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -47,7 +57,7 @@
 
 影响分析：仅新增 M2 摘要链路契约，不改变 M1 已验收的五阶段内核与续跑语义；受影响代码模块 `summarize/base.py`（新增 Protocol）、`summarize/openai_compat.py`（实现）、`pipeline.py`（summarize 阶段编排与补摘要入口）、`config.py`（`[llm]` 表与环境变量）、`prompts/`（新增模板）、`storage/jobs.py`（不改动，params 沿用 `summarize` 字段）；D-11（六段式）、D-14（M2 验收单）语义收紧为可自动化判定，其余 D-xx 不变。M1 已验收产物不受影响（v1.2 行为全部保留）。
 
-### 0.4 v1.1 → v1.2 变更清单
+### 0.5 v1.1 → v1.2 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -56,7 +66,7 @@
 
 影响分析：仅澄清 §4.1.1 的规则优先级与字段口径，不改变 R1 已确认的续跑目标；受影响代码模块 `segment/fixed_overlap.py`（sidecar 字段与校验）、`asr/funasr_local.py`（缓存键纳入块内容哈希）、`audio/ffmpeg.py`（内容哈希工具）；无 D-xx 语义变化。
 
-### 0.5 v1.0 → v1.1 变更清单
+### 0.6 v1.0 → v1.1 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -71,7 +81,7 @@
 | 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
 | 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
 
-### 0.6 v1.0 → v1.1 影响分析
+### 0.7 v1.0 → v1.1 影响分析
 
 - **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
 - **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
@@ -297,13 +307,13 @@ videoSummary/
 
 - **输入**：
   - **M1 fixture**：合成 1205s 音频 + mock ASR 的 transcript（4 个短句，仅 1 片）——用于开关组合、未配置、单片续跑等不依赖片数的断言；
-  - **M2 fixture（v1.5，DR-M2-07）**：程序生成的合成 `transcript.json`——120 句 × 约 110 字符 ≈ 12000+ 字符，按 3000 字符/片切出 **≥4 片**；直接构造 transcript 落盘（不走 ASR），Summarizer 用可控 mock（按片返回固定六段式 partial，可注入指定片抛异常、可记录在飞片数）——用于并发、partial 缓存、失效键等依赖多片的断言。
+  - **M2 fixture（v1.5，DR-M2-07；v1.6 定案 DR-M2-11 选项③）**：由 mock ASR 在各块信任区内产生 120 句 × 约 110 字符 ≈ 12000+ 字符的长 transcript（**走完整 `run_pipeline`**，不新增预置 transcript 入口），按 3000 字符/片切出 **≥4 片**；Summarizer 用可控 mock/OpenAICompatSummarizer + 注入 chat_fn（可注入指定片抛异常、可记录在飞片数）——用于并发、partial 缓存、失效键等依赖多片的断言。
   - mock 一律经 `run_pipeline(..., summarizer=mock)` 注入（DR-M2-05，禁止 monkeypatch）。
 - **命令**：`PYTHONPATH=src python -m unittest discover -s tests -p "test_summarize*.py" -v`。
 - **期望**：
   1. 六段式：`summary.md` 六个二级标题齐全且顺序固定（概览/要点/脉络/细节/观点/行动），空段写“无”；
   2. 模板渲染：map 模板收到 `chunk_text`（片内每句带 `[HH:MM:SS]`）/`chunk_index`/`chunk_count`，reduce 模板收到 `title`/`partials`；
-  3. 中断续跑：map 中途抛异常 → `stage=failed` → `resume` 后已完成 partial 复用（mtime 不变）、只补未完成片、最终 `done`；
+  3. 中断续跑（**M2 fixture**，DR-M2-12）：片 0 成功落盘后片 1 抛异常 → `stage=failed` → `resume` 后片 0 partial 复用（mtime 不变）、只补片 1 及之后、最终 `done`；
   4. 缓存失效（统一 `summary_key`，逐项断言，DR-M2-09）：
      - map 模板 / model / language / `max_tokens` 任一变化 → 相关 partial 全部重算（mtime 全变）且 `summary.md` 重算；
      - reduce 模板变化 → **仅** `summary.md` 重算，全部 partial 复用（mtime 不变）；
