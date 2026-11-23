@@ -12,3 +12,4 @@ build/
 Thumbs.db
 .idea/
 .vscode/
+.acceptance/

@@ -1,0 +1,15 @@
+# Run 2（续跑）前后产物对比：size 与 mtime 完全一致 = 上游未重做
+
+## Run 2 前（打断后）
+.acceptance/m1/bv1c-out/source/source.mp4 342132332 1795407250
+.acceptance/m1/bv1c-out/audio.wav 25934584 1795407255
+.acceptance/m1/bv1c-out/chunks/chunk_0000.wav 19360078 1795407255
+.acceptance/m1/bv1c-out/chunks/chunk_0001.wav 6894574 1795407255
+
+## Run 2 后（done）
+.acceptance/m1/bv1c-out/source/source.mp4 342132332 1795407250
+.acceptance/m1/bv1c-out/audio.wav 25934584 1795407255
+.acceptance/m1/bv1c-out/chunks/chunk_0000.wav 19360078 1795407255
+.acceptance/m1/bv1c-out/chunks/chunk_0001.wav 6894574 1795407255
+
+## Run 3 缓存复用：asr/chunk_0000.json mtime 前后均为 1795407348
