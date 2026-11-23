@@ -8,16 +8,16 @@
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
 | Gate D 设计/需求 | R3 / 3 | **通过** | 无 | [`R3-design-review.md`](records/R3-design-review.md) |
-| Gate C 代码合规 | R3 / 3 | **通过** | 无（Gate C） | [`R3-code-review.md`](records/R3-code-review.md) |
-| Gate A 验收 | R1 / 3 | **不通过** | Major 1（AR-01：自动化 fixture 缺中断用例）；Minor 2（AR-02/03） | [`R1-acceptance-review.md`](records/R1-acceptance-review.md) |
+| Gate C 代码合规 | R3 / 3 | **通过** | 无 | [`R3-code-review.md`](records/R3-code-review.md) |
+| Gate A 验收 | R2 / 3 | **通过** | 无 | [`R2-acceptance-review.md`](records/R2-acceptance-review.md) |
 
-基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收证据基线 [`R1-acceptance-baseline.md`](records/R1-acceptance-baseline.md)。R1/R2 报告保留为历史。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
+基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收基线 [`R2-acceptance-baseline.md`](records/R2-acceptance-baseline.md)。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
 
-## 下一动作
+## 交付状态
 
-1. **编码方**：补 `test_e2e_fixture.py` 的“首跑 → 中断 → 续跑 → 参数变化”中断用例；修 AR-02（断言全部块重切）与 AR-03（证据文档命令/过期说明），进入 **Gate A R2**。
-2. **评审方**：按 §6.1A/§6.1B 复核；Gate D/C 已关闭，不再开第 4 轮。
-3. **推送**：Gate A 通过后按 R-16 提交 `PUSH-REQUEST`，人工确认 commit/分支/远端后才可 push。
+- **M1 设计与代码终评通过，验收通过。**
+- 下一动作：按 R-16 提交 `PUSH-REQUEST`，人工确认 **commit 范围 / 分支 / 远端** 后执行 `git push`；评审通过不等于推送授权。
+- 推送后补 `PUSH-<日期>-<分支>.md` 记录，再进入 M2。
 
 > 操作权限（2026-11-23）：`docs/review/**`、`src/**`、`tests/**` 在 `workspace-write` 下已可写；评审与工作区内沙盒测试不再为这些操作请求完全权限。DSH 的审批是**一次性**的，没有 per-path / per-command 的“永久放行”白名单；只有写工作区外、改 ACL、装系统依赖等真正越界的操作才仍可能请求审批。
 >
