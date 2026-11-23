@@ -58,3 +58,7 @@ PYTHONPATH=src python -m videosummary.cli resume .acceptance/m1/bv1c-out
 - Run 1 中断时 `asr/` 为空（模型加载阶段被 kill），故 Run 2 重转了两块；块级缓存复用由 Run 3 单独证明。
 - ASR 实测 RTF≈0.032–0.045（CPU），810s 音频全量转写约 33s。
 - §6.1A 自动化 fixture（合成音频 + mock ASR 的 pytest 用例）尚未提交，建议另行补齐后再申请 Gate A 正式验收。
+
+## 修订说明
+
+- **2026-11-23（R2 整改，AR-03）**：上一条“§6.1A fixture 尚未提交”为提交当时（2026-11-23 早些时候）的状态描述，保留原文以存历史；该 fixture 已于同日补齐——`tests/test_e2e_fixture.py`（unittest 编写、兼容 pytest 收集），含边界合并/续跑/参数变化重切与中断-续跑两个用例，详见同目录 `AC-01-automated-fixture.md`。
