@@ -25,6 +25,7 @@
 ## 硬规则速记
 
 - 同一设计文档的评审-修改循环**最多 3 轮**；第 3 轮仍不通过，**不再自动循环**，输出《分歧摘要》（A 评审方未满足条目 / B 被评审方已满足理由 / C 双方原文位置），交人工最终裁定。
+- **上库/推送门禁（R-16）**：编码方自验证 → 评审通过 → 人工确认具体 commit/分支/远端 → 才允许推送；未确认不得 push、不得 force-push。模板见 [`templates/push-request.md`](templates/push-request.md)。
 - 每条结论必须有依据（`D-xx`/`R-xx` + 原文位置/原句 + 可复现证据）；无依据的建议不阻断。
 - 评审方不直接改代码/设计文档；检视意见落盘 `docs/review/`，由设计方/编码方修改。
 
@@ -32,10 +33,10 @@
 
 ```text
 docs/review/
-├── REVIEW_PROCESS.md        # 评审章程与规则（R-01..R-15）
+├── REVIEW_PROCESS.md        # 评审章程与规则（R-01..R-16）
 ├── REQUIREMENTS.md          # 需求基线索引（D-01..D-17）
 ├── README.md                # 本页：状态与入口
-├── templates/               # 设计/代码/验收/响应/分歧摘要模板
+├── templates/               # 设计/代码/验收/响应/推送申请/分歧摘要模板
 └── records/
     ├── R1-baseline.md
     ├── R1-design-review.md

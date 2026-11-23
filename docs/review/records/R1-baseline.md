@@ -100,4 +100,4 @@ OK
 - `docs/DESIGN.md` 的 SHA-256 仍为 `2dbf8274…`，与 §3 一致。
 - `README.md` 在 `6aa0536` 中因链接改为 `docs/DESIGN.md` 而变化，当前哈希为 `298788984b52a3e6a5ffb785966502ba63cf52d6fa6450ef9e5f9b3018da778e`；§3 中的 `c84b5cd0…` 是**迁移前**的 R1 基线，不代表当前内容。
 - 证据脚本已改为从所在位置向上查找 `pyproject.toml` 与 `src/` 定位工作区根；移动到 `docs/review/` 后，三个复现脚本均已重新运行通过。
-- 当前 HEAD 为 `6aa0536`；本次目录移动与路径修正尚在工作区（未提交），提交后请在下一轮基线中记录新提交号。
+- 目录移动与路径同步已记录在 commit `3a16568`（`Relocate review/ into docs/review/, sync path references`）；当前 HEAD 以 `git rev-parse HEAD` 为准。流程 v1.1 的 R-16 上库门禁以 `docs/review/REVIEW_PROCESS.md` 为准。
