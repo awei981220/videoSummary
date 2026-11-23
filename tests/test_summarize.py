@@ -19,6 +19,7 @@ import time
 import unittest
 from pathlib import Path
 
+import testenv  # noqa: F401 隔离真实 LLM 配置（须先于 videosummary 导入）
 from videosummary.config import LLMConfig
 from videosummary.deps import locate_tool
 from videosummary.models import ChunkResult, Segment

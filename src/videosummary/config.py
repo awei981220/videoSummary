@@ -46,7 +46,11 @@ class Config:
     cache_dir: Path = DEFAULT_CACHE  # 模型与便携工具的持久缓存
 
 
-def load_config(path: Path = CONFIG_PATH) -> Config:
+def load_config(path: Path | None = None) -> Config:
+    if path is None:
+        # VIDEOSUMMARY_CONFIG 可整体改道配置文件（测试隔离/多配置切换）
+        env_path = os.environ.get("VIDEOSUMMARY_CONFIG")
+        path = Path(env_path).expanduser() if env_path else CONFIG_PATH
     data: dict = {}
     if path.is_file():
         data = tomllib.loads(path.read_text(encoding="utf-8"))

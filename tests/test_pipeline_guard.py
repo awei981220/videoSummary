@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from fake_backends import FakeASRBackend, FakeAudioBackend, FakeSegmenter
+import testenv  # noqa: F401 隔离真实 LLM 配置（须先于 videosummary 导入）
 from videosummary.pipeline import run_pipeline
 from videosummary.storage.jobs import Job
 

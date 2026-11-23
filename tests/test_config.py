@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import testenv  # noqa: F401 隔离真实 LLM 配置（须先于 videosummary 导入）
 from videosummary.config import load_config
 
 
