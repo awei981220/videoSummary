@@ -13,6 +13,16 @@
 
 基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收基线 [`R2-acceptance-baseline.md`](records/R2-acceptance-baseline.md)。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
 
+## M2 状态（2026-11-23）
+
+| 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
+|---|---|---|---|---|
+| M2 Gate D 设计/需求 | M2-R1 / 3 | **不通过** | Major 4（DR-M2-01/02/03/04）；Minor 2 | [`M2-R1-design-review.md`](records/M2-R1-design-review.md) |
+
+基线：[`M2-R1-baseline.md`](records/M2-R1-baseline.md)。M1 已交付并推送；M2 是新的里程碑范围，轮次与 M1 的 R1–R3 分开计数。
+
+**M2 下一动作**：设计方提交 `M2-R1-design-response.md` 并修订 `docs/DESIGN.md` v1.4，重点闭合摘要开关优先级、统一 summary 失效键、map 并发、summary.md/partial 原子性；然后进入 M2-R2。
+
 ## 交付状态
 
 - **M1 设计与代码终评通过，验收通过。**
