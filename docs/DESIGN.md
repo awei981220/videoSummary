@@ -1,7 +1,31 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 状态：已确认 ｜ 2026-11-23
+> 版本：1.1 ｜ 状态：R1 评审修订版（待 R2 复审） ｜ 2026-11-23
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
+> v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
+
+## 0. 变更说明（v1.0 → v1.1，依 R-13）
+
+### 0.1 变更清单
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §2 | 决策表新增三行：接口清单（五个 Protocol）、任务目录契约、M1 摘要行为 | DR-01 / DR-03 / DR-04 |
+| 2 | §4 架构图 | “四个 Protocol”改为五个：Ingest / Audio / Segmenter / ASR / Summarizer；Pipeline 标注改为“五阶段（summarize 在 M1 为跳过桩）” | DR-01 / DR-03 |
+| 3 | §4.1 | 任务目录契约：`jobs/<job_id>/` 抽象为“任务目录”，明确 CLI `-o` 语义、job_id 规则、服务 jobs 根；job.json 增加 `params` 字段 | DR-02 / DR-04 |
+| 4 | §4.1.1 | 新增“续跑契约”小节：可续跑状态集、参数持久化与复用规则、产物失效条件、恢复语义 | DR-02 |
+| 5 | §4.2 | Segmenter 契约补全：`plan / materialize / merge / signature` 四方法；sidecar 元数据写入分块产物契约 | DR-01 |
+| 6 | §4.3 | 六段式字段清单与空值规则；切片单位（字符数、句边界、保留时间戳）；`prompts/` 模板变量契约 | DR-08 |
+| 7 | §4.4 | 新增“输出与时间戳格式”：秒级向下截断、txt/json 双格式口径 | DR-06 |
+| 8 | §5 | 结构树同步：补 `audio/base.py`、`docs/`；`storage/` 职责描述对齐任务目录契约 | DR-01 / DR-04 |
+| 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
+| 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
+
+### 0.2 影响分析
+
+- **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
+- **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
+- **受影响验收标准**：M1–M4 验收标准全部重写为可复现验收单（§6）；M1 的“B 站测试视频”验收保留为人工验收单，自动化部分改为合成 fixture + mock ASR。
 
 ## 1. 定位
 
@@ -17,6 +41,9 @@
 | ASR 后端 | **仅 FunASR 本地**（接口抽象照留，便于以后扩展） |
 | 分块边界 | **重叠分块**（600s 块 + 5s 重叠带，合并丢弃边缘） |
 | 项目名 / 位置 | videoSummary / `D:\kimi\Workspaces\videoSummary` |
+| 接口清单（v1.1） | **五个 Protocol：Ingest / Audio / Segmenter / ASR / Summarizer** |
+| 任务目录（v1.1） | **CLI `-o` 即任务目录本身**（job_id = 目录名）；Web 服务用固定 jobs 根 + 生成 job_id |
+| M1 摘要行为（v1.1） | **M1 一律跳过摘要并明确提示**（无论 LLM 是否配置），摘要实现属 M2 |
 
 ## 3. Non-goals（v0.1 明确不做）
 
@@ -33,29 +60,58 @@ Web 多用户、GPU 加速、说话人分离、字幕导出（SRT/VTT）、翻�
 ├─────────────────────────────────────┤
 │  JobRunner：任务状态机 + 单 Worker    │   ← M4
 ├─────────────────────────────────────┤
-│  Pipeline 内核：ingest → normalize → │   ← M1
-│  segment(重叠) → transcribe → summarize│
-├────────┬────────┬────────┬──────────┤
-│ Ingest │ Audio  │ ASR    │Summarizer│   ← 四个 Protocol 接口
-│ 接口   │ 接口   │ 接口   │ 接口      │
-└────────┴────────┴────────┴──────────┘
+│  Pipeline 内核：ingest → normalize → │   ← M1（五阶段；
+│  segment(重叠) → transcribe → summarize│     summarize 为跳过桩）
+├────────┬────────┬────────┬─────────┬──────────┤
+│ Ingest │ Audio  │Segmenter│  ASR   │Summarizer│   ← 五个 Protocol 接口
+│ 接口   │ 接口   │ 接口    │  接口  │ 接口      │
+└────────┴────────┴────────┴─────────┴──────────┘
 ```
 
 ### 4.1 任务模型（文件系统即数据库）
 
+**任务目录契约（v1.1，DR-04）**：设计上的一切 `jobs/<job_id>/` 均指“任务目录”——一个包含 `job.json` 的目录。
+
+- **CLI**：`-o/--output` 指向**任务目录本身**；`job_id` = 目录名。CLI 不扫描任何 jobs 根。
+- **Web 服务（M4）**：使用固定 jobs 根（默认 `~/.videosummary/jobs/`，配置文件可改），每个任务为 `<jobs根>/<job_id>/`；`job_id` = `<yyyymmdd-hhmmss>-<随机4位>`。服务重启后扫描 jobs 根恢复任务。
+- CLI 任务目录与服务任务目录布局完全一致，只是父目录来源不同；同一内核不区分两种来源。
+
 ```text
-jobs/<job_id>/
+<任务目录>/
 ├── job.json            # 状态机：queued → downloading → normalizing
 │                       #   → segmenting → transcribing → summarizing → done/failed
 │                       #   原子更新（写临时文件 + os.replace）
+│                       #   params：运行参数持久化（见 4.1.1）
 ├── source/  audio.wav  chunks/  asr/     # 各阶段产物（断点续跑依据）
 ├── transcript.{txt,json}
 └── summary.md
 ```
 
-- 服务重启后扫描 jobs 目录，非终态任务可从最后完成的阶段恢复
+`job.json` 字段清单：
+
+| 字段 | 含义 |
+|---|---|
+| `id` | job_id（目录名；服务任务为生成的 id） |
+| `source` | 原始输入（URL 或本地路径），创建后不可变 |
+| `stage` / `progress` / `error` | 状态机字段 |
+| `params` | `chunk_seconds` / `overlap_seconds` / `language` / `hotwords` / `summarize` |
+| `created_at` / `updated_at` | UTC ISO 时间戳 |
+
 - Web 进度推送用 SSE（单向、浏览器原生 EventSource、零前端框架）
 - Worker 串行执行：ASR 吃满 CPU，排队即可
+
+#### 4.1.1 续跑契约（v1.1 新增，DR-02）
+
+1. **可续跑状态集**：非终态（`queued`…`summarizing`）与 `failed` 可续跑；`done` 且缺 `summary.md` 的任务允许“补摘要”（只执行 summarize 阶段，M2 起生效）；`done` 且产物齐全时 `resume` 为 no-op，直接报告产物位置。
+2. **参数持久化**：首次 `run` 把 `params` 写入 `job.json`；`resume` 一律使用 `job.json` 的 `params`，不接受命令行覆盖（要改参数请用 `run` 重跑该目录）。
+3. **`run` 复用已有任务目录**：`source` 相同 → 以本次 CLI 参数为准更新 `params`，下游产物按签名机制自动失效重建；`source` 不同 → **fail fast** 报错退出，不得静默混用。
+4. **恢复语义**：“从最后完成的阶段恢复”= 启动时逐阶段校验产物有效性，跳过仍有效的阶段，从第一个失效阶段继续；一旦某阶段失效，其下游阶段强制重跑（级联失效）。`job.json` 的 `stage` 只随**实际执行**的阶段推进，不因复用产物而回退。
+5. **产物复用/失效条件**：
+   - `source/`：媒体文件存在且 `ffprobe` 可探测时长 → 复用；临时后缀（`.part`/`.ytdl`/`.tmp`）不视为产物；校验失败删除重下。
+   - `audio.wav`：存在且可探测时长 > 0 → 复用。
+   - `chunks/`：每块附带 sidecar `chunk_XXXX.json`（segmenter 签名、`window_start/end`、音频时长）；任一不匹配 → 重切该块（`-y` 覆盖），孤儿块文件不参与合并。
+   - `asr/`：缓存签名（backend / model / language / hotwords / segmenter 签名）一致 → 复用；否则重转该块。
+   - `transcript.{txt,json}` / `summary.md`：由上游产物重建，不作为续跑依据。
 
 ### 4.2 重叠分块算法（边界损伤修复）
 
@@ -69,31 +125,63 @@ jobs/<job_id>/
 代价:         识别量增加 ≈ 2×5s/600s ≈ 1.7%
 ```
 
-`Segmenter` 接口保留，v0.3 的 VAD 感知切分（静音点下刀）不动主干。
+**Segmenter 接口契约（v1.1，DR-01）**：`Segmenter` Protocol 包含四个方法——
+
+- `plan(duration) -> list[ChunkPlan]`：纯逻辑分块计划；
+- `materialize(audio, plans, out_dir) -> list[Path]`：切块落盘，逐块 sidecar 校验，幂等；
+- `merge(plans, results) -> list[Segment]`：合并到全局时间轴并按信任区过滤；
+- `signature() -> dict`：分块器签名（策略名 + 参数），用于 chunks sidecar 与 ASR 缓存键。
+
+v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现接入，不动主干。
+
+**ASR 无句级时间戳的回退（v1.1，配合 CR-04）**：后端返回文本但无 `sentence_info` 时，回退段的时间必须**夹取到该块信任区**（起点 = `trust_start`，终点 = `trust_end`），保证合并时不被信任区过滤丢弃。
 
 ### 4.3 摘要 map-reduce（M2）
 
-逐字稿按时间窗切片（~3000 字/片）→ 各片并行摘要（map）→ 合并成六段式结构化摘要（reduce）→ 模板放在 `prompts/`（jinja2，可替换）。LLM 未配置时跳过摘要并明确提示。
+逐字稿按时间窗切片 → 各片摘要（map）→ 合并成六段式结构化摘要（reduce）→ 模板放在 `prompts/`（jinja2，可替换）。LLM 未配置时跳过摘要并明确提示；**M1 阶段无论是否配置都跳过**（§2）。
+
+**切片规则（v1.1，DR-08）**：以 `transcript.json` 的句段为单位累积，纯文本字符数约 3000 字符/片；切片在句边界断开，不截断句子；片内每句保留 `[HH:MM:SS]` 时间戳。
+
+**六段式字段（v1.1，DR-08）**——`summary.md` 按固定顺序包含六个二级标题：
+
+1. `## 概览`：一段话——主题、背景、结论。
+2. `## 要点`：3–7 条核心要点（无序列表）。
+3. `## 脉络`：按时间顺序的内容结构，条目带时间段标注（如 `[00:12:30]`）。
+4. `## 细节`：关键数据、人名、术语、论据。
+5. `## 观点`：讲者立场、态度与倾向。
+6. `## 行动`：可执行的 takeaway / 待办。
+
+空值规则：该段无内容时保留标题，正文写“无”。
+
+**模板契约（v1.1）**：`prompts/` 下 jinja2 模板；map 模板变量 `{{ chunk_text }}` `{{ chunk_index }}` `{{ chunk_count }}`；reduce 模板变量 `{{ title }}` `{{ partials }}`；每次 LLM 调用前渲染。
+
+### 4.4 输出与时间戳格式（v1.1 新增，DR-06）
+
+- **精度口径**：句级时间戳以 `transcript.json` 的浮点秒（全局时间轴）为准；`transcript.txt` 为人读展示，秒级、**向下截断（floor）**，不四舍五入。
+- `transcript.txt`：每行 `[HH:MM:SS] 句子`，时间戳为句起点。
+- `transcript.json`：`{metadata, segments: [{start, end, text}], text}`；`start`/`end` 为浮点秒、保留原始精度。
 
 ## 5. 项目结构
 
 ```text
 videoSummary/
-├── DESIGN.md                 # 本文档
+├── docs/
+│   ├── DESIGN.md               # 本文档
+│   └── review/                 # 评审区（流程 / 需求索引 / 报告 / 证据）
 ├── pyproject.toml
 ├── README.md
 ├── src/videosummary/
 │   ├── cli.py                # typer 入口（run / resume / serve）
-│   ├── pipeline.py           # 状态机编排
+│   ├── pipeline.py           # 状态机编排 + 续跑起点检测
 │   ├── models.py             # Segment / ChunkPlan / ChunkResult / JobStage
 │   ├── config.py             # ~/.videosummary/config.toml + 环境变量
 │   ├── deps.py               # ffmpeg/yt-dlp 定位（PATH + 缓存 bin）
 │   ├── ingest/   base / ytdlp / local
-│   ├── audio/    ffmpeg      # probe / 归一化
-│   ├── segment/  base / fixed_overlap   # ★ 重叠分块
+│   ├── audio/    base / ffmpeg      # Audio Protocol + ffmpeg 实现
+│   ├── segment/  base / fixed_overlap   # ★ 重叠分块（含 sidecar 校验）
 │   ├── asr/      base / funasr_local    # ★ FunASR 后端
-│   ├── summarize/ base / openai_compat  # ★ OpenAI 兼容摘要（LLM 留空）
-│   ├── storage/  artifacts / jobs
+│   ├── summarize/ base / openai_compat  # ★ OpenAI 兼容摘要（M2；M1 为跳过桩）
+│   ├── storage/  jobs               # job.json 状态机 + params 持久化
 │   └── transcript.py         # 逐字稿写出
 └── tests/                    # 纯逻辑单测（不依赖 ffmpeg/模型）
 ```
@@ -102,13 +190,55 @@ videoSummary/
 
 | 里程碑 | 内容 | 验证标准 |
 |---|---|---|
-| **M1 内核** | pipeline 四阶段 + 重叠分块 + FunASR + 断点续跑 | B 站测试视频重跑，600s 边界"记录"二字完整保留 |
-| **M2 摘要** | OpenAI 兼容 summarizer + map-reduce + 模板 | 同视频产出六段式 summary.md（LLM 配置届时指定） |
-| **M3 CLI** | typer 命令完善 + 配置文件 + 环境自检自愈 | `v2s run` 一条命令端到端 |
-| **M4 服务** | FastAPI + SSE + 无构建 Web 页 | 浏览器提交任务、看进度、读结果 |
+| **M1 内核** | pipeline 五阶段内核（summarize 为跳过桩）+ 重叠分块 + FunASR + 断点续跑 | 见 M1 验收单（§6.1） |
+| **M2 摘要** | OpenAI 兼容 summarizer + map-reduce + 模板 | 见 M2 验收单（§6.2） |
+| **M3 CLI** | typer 命令完善 + 配置文件 + 环境自检自愈 | 见 M3 验收单（§6.3） |
+| **M4 服务** | FastAPI + SSE + 无构建 Web 页 | 见 M4 验收单（§6.4） |
+
+### 6.1 M1 验收单
+
+**A. 自动化验收（可复现，fixture + mock）**
+
+- **输入**：合成音频 fixture——脚本用 ffmpeg 生成约 1205s 的 16kHz WAV（背景正弦音，在 595–607s 叠加标记音）；ASR 用 mock 后端（按块返回固定句段，含跨界句与无 `sentence_info` 回退用例）。
+- **命令**：`python -m pytest -q -p no:cacheprovider`（含端到端用例：首跑 → 中断 → 续跑 → 参数变化重跑）。
+- **期望**：合并结果在 600s 边界无缺口、无重复；续跑不重切有效块；`chunk_seconds` 变化触发全部重切；无 `sentence_info` 的块文本不丢失。
+- **判定**：全部用例通过；证据（命令 + 输出）归档 `docs/review/records/evidence/`。
+
+**B. 真实视频验收（人工验收单）**
+
+- **输入**：人工在验收时指定一个 ≥10 分钟的 B 站视频 URL，记录 URL 与获取时间。
+- **命令**：`v2s run <URL> -o ./out`；转写中途 `Ctrl+C` 后 `v2s resume ./out`。
+- **期望**：任务最终 `done`；`transcript.txt` 在 590–610s 区间句子完整连续（无半句、无缺段）；续跑未重做已完成的下载/转写。
+- **判定**：人工核对 `transcript.txt` 590–610s 片段；`job.json`/`run.json`/`transcript.{txt,json}` 归档 `docs/review/records/evidence/`。
+
+### 6.2 M2 验收单
+
+- **输入**：M1 产物目录 + 人工届时指定的 LLM 配置。
+- **命令**：`v2s resume ./out`（补摘要）。
+- **期望**：产出 `summary.md`，六段标题齐全（概览/要点/脉络/细节/观点/行动）。
+- **判定**：六段齐全且非空（空段写“无”）；人工抽查“脉络”一段与逐字稿对应；真实调用记录（脱敏）归档。
+
+### 6.3 M3 验收单
+
+- **输入**：干净环境（清空 `~/.cache/videosummary` 或新机）。
+- **命令**：`v2s run <本地测试文件> -o ./out`。
+- **期望**：缺 ffmpeg/yt-dlp/FunASR 时按 §7 环境契约自检并自愈（或给出可执行的一键修复提示），最终一条命令端到端跑通。
+- **判定**：exit 0 且产物齐全；自检/修复过程日志归档。
+
+### 6.4 M4 验收单
+
+- **输入**：`v2s serve` 启动本地服务。
+- **命令/步骤**：浏览器打开页面 → 提交一个 URL 任务 → 观察 SSE 进度推送 → 读取逐字稿与摘要。
+- **期望**：三步操作无报错；结果文件与 CLI 产物布局一致（`<jobs根>/<job_id>/`）。
+- **判定**：人工浏览器操作记录（截图/日志）归档。
 
 ## 7. 风险
 
-1. **依赖体积**：torch+funasr 约 2GB，不走 pip 硬依赖；沿用"独立缓存 venv + 首次运行引导安装"思路（当前复用 `~/.cache/video-to-summary/venv`，M3 产品化为自带 bootstrap）
-2. **长文摘要**：1 小时视频约 1 万字可直进上下文；更长走 map-reduce
-3. **双平台**：ffmpeg/yt-dlp 下载逻辑已在 Windows 验证，macOS 路径待重测
+1. **依赖体积**：torch+funasr 约 2GB，不走 pip 硬依赖。M3 环境契约（v1.1，DR-07）：
+   - **检测顺序**：环境变量/配置指定 → PATH → `~/.cache/videosummary/bin` → `~/.cache/video-to-summary/bin`（旧 skill 缓存，兼容复用）。
+   - **Python 解释器**：`VIDEOSUMMARY_PYTHON` → `~/.cache/videosummary/venv` → `~/.cache/video-to-summary/venv`（MVP 复用）→ 当前解释器。
+   - **自愈动作**：缺 ffmpeg/yt-dlp → 下载到 `~/.cache/videosummary/bin`；缺 funasr → 引导创建 venv 并安装。
+   - **失败提示**：列出缺失项 + 一键修复命令；不自愈失败时明确退出码与说明。
+   - **目录关系**：配置与任务数据在 `~/.videosummary/`（config.toml、jobs/）；缓存与便携工具在 `~/.cache/videosummary/`。
+2. **长文摘要**：1 小时视频约 1 万字可直进上下文；更长走 map-reduce。
+3. **双平台**：ffmpeg/yt-dlp 下载逻辑已在 Windows 验证，macOS 路径待重测。
