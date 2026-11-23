@@ -6,18 +6,39 @@
 重叠区产生的重复/残缺识别结果自然被丢弃。
 
 代价：识别量增加约 2×overlap/chunk_seconds（默认 5/600 ≈ 1.7%）。
+
+续跑契约（docs/DESIGN.md §4.1.1）：每块附 sidecar（chunk_XXXX.json），
+记录 segmenter 签名 / 窗口 / 音频时长；复用前校验，不匹配则重切，
+杜绝"旧块错配导致逐字稿缺口"（CR-01）。
 """
 
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 from pathlib import Path
 
+from ..audio.ffmpeg import probe_duration
 from ..deps import require_tools
 from ..models import ChunkPlan, ChunkResult, Segment
 
 _EPS = 1e-6
+#: 时长校验容差（秒）：ffprobe 对同一文件的探测结果可能有微小时基差异
+_DURATION_TOLERANCE = 0.05
+
+
+def _sidecar_valid(data: dict, plan: ChunkPlan, signature: dict, audio_duration: float) -> bool:
+    """sidecar 是否与当前计划/签名/音频匹配（纯逻辑，可单测）。"""
+    try:
+        return (
+            data.get("segmenter") == signature
+            and abs(float(data["window_start"]) - plan.window_start) < _EPS * 1000
+            and abs(float(data["window_end"]) - plan.window_end) < _EPS * 1000
+            and abs(float(data["audio_duration"]) - audio_duration) < _DURATION_TOLERANCE
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 class FixedOverlapSegmenter:
@@ -72,27 +93,51 @@ class FixedOverlapSegmenter:
             "overlap_seconds": self.overlap_seconds,
         }
 
-    # ---- 落盘：ffmpeg 按窗口精确截取 ----
+    # ---- 落盘：ffmpeg 按窗口精确截取；sidecar 校验保证续跑安全 ----
+
+    def sidecar_matches(self, out_dir: Path, plan: ChunkPlan, audio_duration: float) -> bool:
+        """已存在的块文件是否可直接复用（纯校验，不切片）。"""
+        chunk = out_dir / plan.name
+        if not chunk.exists() or chunk.stat().st_size <= 44:
+            return False
+        sidecar = out_dir / f"{chunk.stem}.json"
+        if not sidecar.exists():
+            return False
+        try:
+            data = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        return _sidecar_valid(data, plan, self.signature(), audio_duration)
 
     def materialize(self, audio: Path, plans: list[ChunkPlan], out_dir: Path) -> list[Path]:
         ffmpeg = require_tools("ffmpeg")["ffmpeg"]
+        duration = probe_duration(audio)
         out_dir.mkdir(parents=True, exist_ok=True)
         paths: list[Path] = []
         for plan in plans:
             target = out_dir / plan.name
             paths.append(target)
-            if target.exists() and target.stat().st_size > 44:
-                continue  # 幂等：已切好的块跳过
-            duration = plan.window_end - plan.window_start
+            if self.sidecar_matches(out_dir, plan, duration):
+                continue  # 幂等：签名/窗口/时长一致的块直接复用
+            window = plan.window_end - plan.window_start
             subprocess.run(
                 [
                     ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                     "-ss", f"{plan.window_start:.3f}",
-                    "-t", f"{duration:.3f}",
+                    "-t", f"{window:.3f}",
                     "-i", str(audio),
                     "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
                     str(target),
                 ],
                 check=True,
+            )
+            sidecar = {
+                "segmenter": self.signature(),
+                "window_start": plan.window_start,
+                "window_end": plan.window_end,
+                "audio_duration": duration,
+            }
+            (out_dir / f"{target.stem}.json").write_text(
+                json.dumps(sidecar, ensure_ascii=False, indent=2), encoding="utf-8"
             )
         return paths

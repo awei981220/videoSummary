@@ -73,7 +73,7 @@ class FunAsrLocalBackend:
         }
 
     @staticmethod
-    def _normalize(raw: dict, window_duration: float) -> ChunkResult:
+    def _normalize(raw: dict, plan: ChunkPlan) -> ChunkResult:
         text = _clean_text(raw.get("text", ""))
         segments: list[Segment] = []
         for seg in raw.get("sentence_info", []) or []:
@@ -83,8 +83,36 @@ class FunAsrLocalBackend:
             if seg_text:
                 segments.append(Segment(start_ms / 1000, end_ms / 1000, seg_text))
         if not segments and text:
-            segments.append(Segment(0.0, window_duration, text))
+            # 无句级时间戳的回退：夹取到信任区（docs/DESIGN.md §4.2），
+            # 否则非首块的回退段起点会落在信任区外，被合并过滤整块丢弃（CR-04）
+            window_duration = plan.window_end - plan.window_start
+            start = max(0.0, plan.trust_start - plan.window_start)
+            end = min(window_duration, plan.trust_end - plan.window_start)
+            segments.append(Segment(start, max(end, start), text))
         return ChunkResult(text=text, segments=segments)
+
+    def all_cached(
+        self,
+        chunks: list[tuple[ChunkPlan, Path]],
+        asr_dir: Path,
+        *,
+        language: str | None = None,
+        hotwords: list[str] | None = None,
+    ) -> bool:
+        """所有块的缓存是否都命中当前签名（续跑起点检测用，不加载模型）。"""
+        signature = self._signature(language, hotwords)
+        return all(self._load_cache(chunk_path, asr_dir, signature) is not None for _, chunk_path in chunks)
+
+    @staticmethod
+    def _load_cache(chunk_path: Path, asr_dir: Path, signature: dict) -> ChunkResult | None:
+        cache_file = asr_dir / f"{chunk_path.stem}.json"
+        if not cache_file.exists():
+            return None
+        try:
+            cached = ChunkResult.from_dict(json.loads(cache_file.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError, TypeError):
+            return None
+        return cached if cached.cache_signature == signature else None
 
     def transcribe(
         self,
@@ -99,11 +127,10 @@ class FunAsrLocalBackend:
         results: list[ChunkResult] = []
         for plan, chunk_path in chunks:
             cache_file = asr_dir / f"{chunk_path.stem}.json"
-            if cache_file.exists():
-                cached = ChunkResult.from_dict(json.loads(cache_file.read_text(encoding="utf-8")))
-                if cached.cache_signature == signature:
-                    results.append(cached)
-                    continue
+            cached = self._load_cache(chunk_path, asr_dir, signature)
+            if cached is not None:
+                results.append(cached)
+                continue
             model = self._ensure_model()
             kwargs: dict = {
                 "input": str(chunk_path),
@@ -118,7 +145,7 @@ class FunAsrLocalBackend:
                 kwargs["hotwords"] = hotwords
             generated = model.generate(**kwargs)
             raw = generated[0] if generated else {}
-            result = self._normalize(raw, plan.window_end - plan.window_start)
+            result = self._normalize(raw, plan)
             result.cache_signature = signature
             cache_file.write_text(
                 json.dumps(result.to_dict(), ensure_ascii=False, indent=2, default=_json_default),

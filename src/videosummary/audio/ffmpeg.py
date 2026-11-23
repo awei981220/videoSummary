@@ -3,6 +3,9 @@
 为什么是这个规格：16kHz 覆盖人声有效频带（奈奎斯特余量充足），
 数据量只有 48kHz 的 1/3；单声道再减半；s16le PCM 无压缩、
 可按字节偏移随机访问，是 ASR 模型的标准输入。
+
+FfmpegAudioBackend 实现 audio.base.AudioBackend 协议（v1.1，DR-01）；
+模块级函数保留为便捷入口。
 """
 
 from __future__ import annotations
@@ -25,9 +28,17 @@ def probe_duration(path: Path) -> float:
     return float(result.stdout.strip())
 
 
-def normalize(media: Path, audio: Path) -> None:
-    """提取音轨并归一化为 16kHz 单声道 s16le WAV。幂等。"""
-    if audio.exists() and audio.stat().st_size > 44:
+def probe_ok(path: Path) -> bool:
+    """媒体是否可读（可探测到正时长）。不可读/缺工具时返回 False。"""
+    try:
+        return probe_duration(path) > 0
+    except Exception:
+        return False
+
+
+def normalize(media: Path, audio: Path, *, force: bool = False) -> None:
+    """提取音轨并归一化为 16kHz 单声道 s16le WAV。幂等；force 时重转。"""
+    if not force and audio.exists() and audio.stat().st_size > 44:
         return
     ffmpeg = require_tools("ffmpeg")["ffmpeg"]
     subprocess.run(
@@ -38,3 +49,16 @@ def normalize(media: Path, audio: Path) -> None:
         ],
         check=True,
     )
+
+
+class FfmpegAudioBackend:
+    """AudioBackend 协议的 ffmpeg 实现。"""
+
+    def probe_duration(self, path: Path) -> float:
+        return probe_duration(path)
+
+    def probe_ok(self, path: Path) -> bool:
+        return probe_ok(path)
+
+    def normalize(self, media: Path, audio: Path, *, force: bool = False) -> None:
+        normalize(media, audio, force=force)

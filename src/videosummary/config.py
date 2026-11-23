@@ -6,9 +6,13 @@ LLM 默认留空：未配置时摘要阶段明确跳过，不报错。
 from __future__ import annotations
 
 import os
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    import tomllib  # Python 3.11+
+except ModuleNotFoundError:  # Python 3.10 回退（pyproject 声明 tomli 条件依赖）
+    import tomli as tomllib
 
 CONFIG_DIR = Path.home() / ".videosummary"
 CONFIG_PATH = CONFIG_DIR / "config.toml"

@@ -1,7 +1,11 @@
 """Pipeline 编排：ingest → normalize → segment → transcribe → summarize。
 
-每个阶段幂等：产物已存在就跳过，因此断点续跑 = 重跑同一命令。
-状态迁移写入 job.json，on_event 回调供 CLI 打印 / Web SSE 推送。
+续跑契约（docs/DESIGN.md §4.1.1）：启动时逐阶段校验产物有效性，
+跳过仍有效的阶段，从第一个失效阶段继续（级联失效：某阶段失效则
+下游全部重跑）；job.json 的 stage 只随实际执行的阶段推进，不回退。
+
+运行参数持久化在 job.json 的 params 字段；resume 读取 params 执行。
+复用已有任务目录时 source 不同 → fail fast（CR-02）。
 """
 
 from __future__ import annotations
@@ -14,12 +18,11 @@ from pathlib import Path
 from typing import Callable
 
 from .asr.funasr_local import FunAsrLocalBackend
-from .audio import ffmpeg as audio_ops
+from .audio.ffmpeg import FfmpegAudioBackend
 from .config import load_config
-from .deps import require_tools
 from .ingest.base import is_url
 from .ingest.local import LocalFileIngester
-from .ingest.ytdlp import YtDlpIngester
+from .ingest.ytdlp import YtDlpIngester, find_downloaded_media, read_source_info
 from .models import JobStage
 from .segment.fixed_overlap import FixedOverlapSegmenter
 from .storage.jobs import Job
@@ -47,35 +50,99 @@ def run_pipeline(
     """端到端执行，返回 transcript.txt 路径。"""
     output = output_dir.expanduser().resolve()
     output.mkdir(parents=True, exist_ok=True)
+    params = {
+        "chunk_seconds": chunk_seconds,
+        "overlap_seconds": overlap_seconds,
+        "language": language,
+        "hotwords": hotwords,
+        "summarize": summarize,
+    }
+
     job_path = output / "job.json"
-    job = Job.load_existing(output) if job_path.exists() else Job.create(output, source)
+    if job_path.exists():
+        job = Job.load_existing(output)
+        existing_source = job.read().get("source")
+        if existing_source != source:
+            # CR-02：source 冲突必须 fail fast，不得静默混用产物
+            raise RuntimeError(
+                f"输出目录已有任务且来源不同：\n  已有: {existing_source}\n  本次: {source}\n"
+                "请更换 -o 目录，或确认后删除旧任务目录。"
+            )
+        job.update_params(params)  # source 相同：以本次参数为准，产物按签名失效
+    else:
+        job = Job.create(output, source, params)
 
     try:
+        audio_backend = FfmpegAudioBackend()
+        segmenter = FixedOverlapSegmenter(chunk_seconds, overlap_seconds)
+        asr_backend = FunAsrLocalBackend(segmenter_signature=segmenter.signature())
+
+        # ---- 产物校验：确定续跑起点（docs/DESIGN.md §4.1.1）----
+        source_dir = output / "source"
+        media: Path | None = None
+        source_info: dict = {}
+        if is_url(source):
+            media = find_downloaded_media(source_dir)
+            if media is not None:
+                if audio_backend.probe_ok(media):
+                    source_info = read_source_info(source_dir, source)
+                else:
+                    media.unlink()  # 损坏产物，重下
+                    media = None
+        else:
+            candidate = Path(source).expanduser().resolve()
+            if candidate.is_file():
+                media, source_info = candidate, {"title": candidate.stem}
+
+        audio = output / "audio.wav"
+        duration = audio_backend.probe_duration(audio) if audio.exists() else 0.0
+        audio_ok = duration > 0
+        plans = segmenter.plan(duration) if audio_ok else []
+        chunks_ok = audio_ok and all(
+            segmenter.sidecar_matches(output / "chunks", p, duration) for p in plans
+        )
+        asr_ok = chunks_ok and asr_backend.all_cached(
+            [(p, output / "chunks" / p.name) for p in plans],
+            output / "asr",
+            language=language,
+            hotwords=hotwords,
+        )
+
+        dirty = False  # 级联失效：某阶段重跑后，下游一律重跑
+
         # ① 接入：URL → 下载；本地文件 → 直接引用
-        job.set_stage(JobStage.DOWNLOADING)
-        on_event(JobStage.DOWNLOADING, source)
-        ingester = YtDlpIngester() if is_url(source) else LocalFileIngester()
-        media, source_info = ingester.fetch(source, output / "source")
+        if media is None:
+            job.set_stage(JobStage.DOWNLOADING)
+            on_event(JobStage.DOWNLOADING, source)
+            ingester = YtDlpIngester() if is_url(source) else LocalFileIngester()
+            media, source_info = ingester.fetch(source, source_dir)
+            dirty = True
+        else:
+            on_event(JobStage.DOWNLOADING, f"复用已有媒体: {media.name}")
 
         # ② 归一化：任意音轨 → 16kHz 单声道 s16le WAV
-        job.set_stage(JobStage.NORMALIZING)
-        on_event(JobStage.NORMALIZING, str(media))
-        audio = output / "audio.wav"
-        audio_ops.normalize(media, audio)
-        duration = audio_ops.probe_duration(audio)
+        if dirty or not audio_ok:
+            job.set_stage(JobStage.NORMALIZING)
+            on_event(JobStage.NORMALIZING, str(media))
+            audio_backend.normalize(media, audio, force=dirty)
+            duration = audio_backend.probe_duration(audio)
+            plans = segmenter.plan(duration)
+            dirty = True
+        else:
+            on_event(JobStage.NORMALIZING, f"复用 audio.wav（{duration:.1f}s）")
 
-        # ③ 分块：固定长度 + 重叠带（消除边界识别损伤）
-        job.set_stage(JobStage.SEGMENTING)
-        segmenter = FixedOverlapSegmenter(chunk_seconds, overlap_seconds)
-        plans = segmenter.plan(duration)
+        # ③ 分块：固定长度 + 重叠带；materialize 逐块 sidecar 校验，失效块自动重切
+        if dirty or not chunks_ok:
+            job.set_stage(JobStage.SEGMENTING)
+            dirty = True
         on_event(JobStage.SEGMENTING, f"{len(plans)} 块，每块 {chunk_seconds}s+{overlap_seconds}s 重叠")
         chunk_paths = segmenter.materialize(audio, plans, output / "chunks")
 
-        # ④ 识别：FunASR 本地三模型流水线，逐块缓存
-        job.set_stage(JobStage.TRANSCRIBING, progress=0.0)
-        backend = FunAsrLocalBackend(segmenter_signature=segmenter.signature())
+        # ④ 识别：FunASR 本地三模型流水线，逐块缓存（签名一致才复用）
+        if dirty or not asr_ok:
+            job.set_stage(JobStage.TRANSCRIBING, progress=0.0)
         chunks = list(zip(plans, chunk_paths))
-        results = backend.transcribe(
+        results = asr_backend.transcribe(
             chunks, output / "asr", language=language, hotwords=hotwords
         )
         on_event(JobStage.TRANSCRIBING, f"识别完成，共 {sum(len(r.segments) for r in results)} 句")
@@ -95,16 +162,16 @@ def run_pipeline(
         }
         txt_path, _ = write_transcript(output, segments, metadata)
 
-        # ⑥ 摘要：LLM 未配置则明确跳过（M2 完整实现）
+        # ⑥ 摘要：M1 一律跳过（docs/DESIGN.md §2，M2 实现）
         cfg = load_config()
         summarizer = OpenAICompatSummarizer(cfg.llm)
-        if summarize and summarizer.is_configured:
-            job.set_stage(JobStage.SUMMARIZING)
-            on_event(JobStage.SUMMARIZING, "")
-            summary = summarizer.summarize(segments, title=metadata["title"])
-            (output / "summary.md").write_text(summary, encoding="utf-8")
-        elif summarize:
-            on_event(JobStage.SUMMARIZING, "LLM 未配置，跳过摘要（配置后可用 resume 补齐）")
+        if summarize:
+            note = (
+                "摘要为 M2 里程碑功能，M1 跳过（--no-summary 可关闭此提示）"
+                if summarizer.is_configured
+                else "LLM 未配置，跳过摘要（M2 起配置后可用 resume 补齐）"
+            )
+            on_event(JobStage.SUMMARIZING, note)
 
         # ⑦ 运行清单
         manifest = metadata | {
@@ -112,6 +179,7 @@ def run_pipeline(
             "platform": platform.platform(),
             "python": sys.version.split()[0],
             "chunk_count": len(plans),
+            "params": params,
         }
         (output / "run.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"

@@ -58,9 +58,19 @@ def run(
 @app.command()
 def resume(output: Path = typer.Argument(..., help="已有任务的输出目录")) -> None:
     job = Job.load_existing(output.expanduser().resolve())
-    source = job.read()["source"]
-    typer.echo(f"续跑任务: {source}")
-    txt = run_pipeline(source, output, on_event=_print_event)
+    data = job.read()
+    params = data.get("params") or {}
+    typer.echo(f"续跑任务: {data['source']}")
+    txt = run_pipeline(
+        data["source"],
+        output,
+        language=params.get("language"),
+        hotwords=params.get("hotwords"),
+        chunk_seconds=params.get("chunk_seconds", 600),
+        overlap_seconds=params.get("overlap_seconds", 5),
+        summarize=params.get("summarize", True),
+        on_event=_print_event,
+    )
     typer.echo(f"逐字稿: {txt}")
 
 

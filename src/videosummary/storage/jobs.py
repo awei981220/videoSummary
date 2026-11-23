@@ -2,6 +2,9 @@
 
 原子更新：先写临时文件再 os.replace，防止进程中断留下半写状态
 （类比双缓冲）。服务重启后扫描 jobs 目录即可恢复未完成任务。
+
+续跑契约（docs/DESIGN.md §4.1.1）：运行参数随任务持久化在 params 字段，
+resume 一律读取 params 而不是用默认值。
 """
 
 from __future__ import annotations
@@ -15,6 +18,9 @@ from typing import Any
 
 from ..models import JobStage
 
+#: 随任务持久化的运行参数键（docs/DESIGN.md §4.1）
+PARAM_KEYS = ("chunk_seconds", "overlap_seconds", "language", "hotwords", "summarize")
+
 
 class Job:
     def __init__(self, root: Path):
@@ -22,7 +28,7 @@ class Job:
         self.path = root / "job.json"
 
     @classmethod
-    def create(cls, root: Path, source: str) -> "Job":
+    def create(cls, root: Path, source: str, params: dict[str, Any] | None = None) -> "Job":
         root.mkdir(parents=True, exist_ok=True)
         job = cls(root)
         job._write(
@@ -32,6 +38,7 @@ class Job:
                 "stage": JobStage.QUEUED.value,
                 "progress": None,
                 "error": None,
+                "params": dict(params or {}),
                 "created_at": _now(),
                 "updated_at": _now(),
             }
@@ -49,6 +56,18 @@ class Job:
 
     def read(self) -> dict[str, Any]:
         return json.loads(self.path.read_text(encoding="utf-8"))
+
+    def read_params(self) -> dict[str, Any]:
+        """读取持久化的运行参数；旧版 job.json 无 params 时返回 {}。"""
+        params = self.read().get("params")
+        return dict(params) if isinstance(params, dict) else {}
+
+    def update_params(self, params: dict[str, Any]) -> None:
+        """以本次运行参数为准更新 params（下游产物按签名机制自动失效）。"""
+        data = self.read()
+        data["params"] = {k: params.get(k) for k in PARAM_KEYS if k in params}
+        data["updated_at"] = _now()
+        self._write(data)
 
     def set_stage(self, stage: JobStage, *, progress: float | None = None, error: str | None = None) -> None:
         data = self.read() if self.path.exists() else {}
