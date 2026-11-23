@@ -268,7 +268,17 @@ class OpenAICompatSummarizer:
                     timeout=self.config.timeout_seconds,
                 )
                 if resp.status_code == 200:
-                    return resp.json()["choices"][0]["message"]["content"]
+                    choice = resp.json()["choices"][0]
+                    content = choice.get("message", {}).get("content")
+                    if not content:
+                        reason = choice.get("finish_reason")
+                        hint = (
+                            "：输出预算被思考（reasoning）耗尽，请调大 [llm] max_tokens"
+                            if reason == "length"
+                            else ""
+                        )
+                        raise RuntimeError(f"LLM 返回空内容（finish_reason={reason}）{hint}")
+                    return content
                 if resp.status_code == 429 or resp.status_code >= 500:
                     raise _RetryableError(f"HTTP {resp.status_code}")
                 raise RuntimeError(  # 4xx：不重试；响应体截断展示，头（含密钥）不入错误

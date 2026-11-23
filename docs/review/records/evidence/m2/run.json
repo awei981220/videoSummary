@@ -1,0 +1,27 @@
+{
+  "source": "https://www.bilibili.com/video/BV1cAyYzxEaT",
+  "source_kind": "url",
+  "title": "英伟达股价腰斩，美股纳斯达克大跌5.28%，Anthropic差点破发，黄金价格大跌，世界金融危机来了吗？",
+  "duration_seconds": 810.453313,
+  "language": "auto",
+  "hotwords": null,
+  "segmenter": {
+    "name": "fixed_overlap",
+    "chunk_seconds": 600,
+    "overlap_seconds": 5
+  },
+  "backend": "funasr",
+  "device": "cpu",
+  "created_at": "2026-11-23T07:20:54.724078+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.13",
+  "chunk_count": 2,
+  "params": {
+    "chunk_seconds": 600,
+    "overlap_seconds": 5,
+    "language": null,
+    "hotwords": null,
+    "summarize": true
+  },
+  "llm_model": "MiniMax-M3.1-Flash"
+}
