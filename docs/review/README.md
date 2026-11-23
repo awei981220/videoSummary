@@ -17,11 +17,11 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M2 Gate D 设计/需求 | M2-R1 / 3 | **不通过** | Major 4（DR-M2-01/02/03/04）；Minor 2 | [`M2-R1-design-review.md`](records/M2-R1-design-review.md) |
+| M2 Gate D 设计/需求 | M2-R2 / 3 | **不通过** | Major 1（DR-M2-07 并发 fixture）；Minor 3 | [`M2-R2-design-review.md`](records/M2-R2-design-review.md) |
 
-基线：[`M2-R1-baseline.md`](records/M2-R1-baseline.md)。M1 已交付并推送；M2 是新的里程碑范围，轮次与 M1 的 R1–R3 分开计数。
+基线：[`M2-R2-baseline.md`](records/M2-R2-baseline.md)。M2-R1 的 4 Major/2 Minor 已基本闭合；R1/R2 报告保留为历史。M1 已交付并推送。
 
-**M2 下一动作**：设计方提交 `M2-R1-design-response.md` 并修订 `docs/DESIGN.md` v1.4，重点闭合摘要开关优先级、统一 summary 失效键、map 并发、summary.md/partial 原子性；然后进入 M2-R2。
+**M2 下一动作**：设计方提交 `M2-R2-design-response.md` 并修订 `docs/DESIGN.md` v1.5，重点修复“M1 fixture 单片 vs 并发 ≥2 片”的验收矛盾，并闭合 DR-M2-08/09/10；然后进入 **M2-R3**（最后一轮）。
 
 ## 交付状态
 
