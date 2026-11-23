@@ -1,0 +1,16 @@
+{
+  "id": "out",
+  "source": "D:\\kimi\\Workspaces\\videoSummary\\docs\\review\\records\\evidence\\r2\\work-invalid-audio\\source.mp4",
+  "stage": "failed",
+  "progress": null,
+  "error": "Command '['C:\\\\Users\\\\awei98\\\\.cache\\\\video-to-summary\\\\bin\\\\ffprobe.exe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', 'D:\\\\kimi\\\\Workspaces\\\\videoSummary\\\\docs\\\\review\\\\records\\\\evidence\\\\r2\\\\work-invalid-audio\\\\out\\\\audio.wav']' returned non-zero exit status 1.",
+  "params": {
+    "chunk_seconds": 600,
+    "overlap_seconds": 5,
+    "language": null,
+    "hotwords": null,
+    "summarize": true
+  },
+  "created_at": "2026-11-23T03:39:12.810451+00:00",
+  "updated_at": "2026-11-23T03:39:12.867550+00:00"
+}

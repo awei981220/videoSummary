@@ -7,16 +7,16 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| Gate D 设计/需求 | R1 / 3 | **不通过** | Major 4（DR-01/02/03/04） | [`R1-design-review.md`](records/R1-design-review.md) |
-| Gate C 代码合规 | R1 / 3 | **不通过** | Major 4（CR-01/02/03/04） | [`R1-code-review.md`](records/R1-code-review.md) |
-| Gate A 验收 | 未启动 | — | 预检 Blocker 1（AC-01） | 见代码报告 §5 |
+| Gate D 设计/需求 | R2 / 3 | **通过（带条件）** | Minor 1（DR-09 文字澄清） | [`R2-design-review.md`](records/R2-design-review.md) |
+| Gate C 代码合规 | R2 / 3 | **不通过** | Major 3（CR-11/12/13）；Minor 1（CR-14） | [`R2-code-review.md`](records/R2-code-review.md) |
+| Gate A 验收 | 未启动 | — | 预检 Blocker 1（AC-01） | 见 R2 代码报告 §5 |
 
-基线：[`R1-baseline.md`](records/R1-baseline.md)（28 个文件 SHA-256）。复现证据：[`records/evidence/`](records/evidence/)。
+基线：[`R2-baseline.md`](records/R2-baseline.md)（34 个文件 SHA-256）。R1 报告与基线保留为历史。复现证据：[`records/evidence/`](records/evidence/)。
 
 ## 下一动作
 
-1. **设计方**：提交 `records/R1-design-response.md`，逐条响应 DR-01–DR-08；修订 `docs/DESIGN.md`（建议 v1.1，附变更说明），进入 R2。
-2. **编码方**：提交 `records/R1-code-response.md`，逐条响应 CR-01–CR-10；先修独立缺陷 CR-01/02/03/04，补测试与证据，进入 R2。
+1. **设计方**：把 DR-09 的两点（规则 4 优先于规则 5；sidecar `audio_duration` = 块自身时长）写入 `docs/DESIGN.md` v1.2，与 R3 一起提交。
+2. **编码方**：提交 `records/R2-code-response.md`，逐条响应 CR-11–CR-14；重点修“级联失效真正使 ASR 缓存失效”“sidecar 校验块自身音频”“损坏 audio.wav 重归一化”，并补 AC-01 的 M1 fixture/真实视频证据，进入 R3。
 3. **人工**：当前无需裁定；只有 R3 仍不通过时，才需要处理《分歧摘要》。
 
 > 操作权限（2026-11-23）：`docs/review/**`、`src/**`、`tests/**` 在 `workspace-write` 下已可写；评审与工作区内沙盒测试不再为这些操作请求完全权限。DSH 的审批是**一次性**的，没有 per-path / per-command 的“永久放行”白名单；只有写工作区外、改 ACL、装系统依赖等真正越界的操作才仍可能请求审批。

@@ -1,0 +1,1 @@
+{"segmenter": {"name": "fixed_overlap", "chunk_seconds": 600, "overlap_seconds": 5}, "window_start": 0.0, "window_end": 100.0, "audio_duration": 100.0}

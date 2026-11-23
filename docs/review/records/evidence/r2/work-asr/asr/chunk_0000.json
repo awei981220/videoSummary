@@ -1,0 +1,16 @@
+{
+  "text": "OLD TRANSCRIPT FROM PREVIOUS AUDIO",
+  "segments": [],
+  "cache_signature": {
+    "backend": "funasr",
+    "model": "iic/SenseVoiceSmall",
+    "language": "auto",
+    "hotwords": null,
+    "segmenter": {
+      "name": "fixed_overlap",
+      "chunk_seconds": 600,
+      "overlap_seconds": 5
+    },
+    "format": 2
+  }
+}
