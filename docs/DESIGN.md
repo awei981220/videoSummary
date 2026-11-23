@@ -1,6 +1,6 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 版本：1.7 ｜ 状态：M2 Gate C 条件落实（CR-M2-01~05） ｜ 2026-11-23
+> 版本：1.8 ｜ 状态：M3 设计增量（待 Gate D 评审） ｜ 2026-11-23
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
 > v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
 > v1.1 基线：`sha256:b416515c052811f10628f7af5d8c9f71502b30b30734a8c8f952f7e2c1ca71a1`
@@ -9,10 +9,23 @@
 > v1.4 基线：`sha256:9b60f2e0fc7188acea72b469b44db96e6051757478082752bb25ceeb8a88bab0`
 > v1.5 基线：`sha256:dc613895ff51a19b87cfc6f0b0ff9b6163857849ba88ad95226634e814d6c014`
 > v1.6 基线：`sha256:7b09ff12fcbfeb0839e7197a3bd93153fafdcb14cef968ec4bac9d331aeb8af2`
+> v1.7 基线：`sha256:161e3918f565e1b5c9cf7957dad0bd43776e9d70b41172d1623cb7533af80218`
 
 ## 0. 变更说明（依 R-13）
 
-### 0.1 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
+### 0.1 v1.7 → v1.8 变更清单（M3 设计增量）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §2 | 决策表新增 M3 行：CLI 完善形态（`doctor` 自检命令）与打包契约（prompts 随包安装） | M3 增量 / AR-M2-01 / CR-M2-01 |
+| 2 | §4.3 模板契约 | 模板目录解析顺序定案：`VIDEOSUMMARY_PROMPTS_DIR` → 包内 `videosummary/prompts/`（importlib.resources）→ 仓库根 `prompts/`（开发兼容回退） | AR-M2-01 / CR-M2-01 |
+| 3 | §4.5（新增） | CLI 契约：`run` / `resume` / `doctor [--fix]` 的行为、退出码语义、启动轻量自检 | M3 增量（落实 §7.1 环境契约的 CLI 面） |
+| 4 | §5 | 结构树：`prompts/` 移入包内 `src/videosummary/prompts/`（package data）；仓库根 `prompts/` 标注为开发期回退 | AR-M2-01 / CR-M2-01 |
+| 5 | §6.3 | M3 验收单重写为 A（自动化：检测顺序/包数据/CLI smoke）+ B（人工：干净 venv 安装 + `v2s` 入口复跑 M2 B） | M3 增量 / AR-M2-01 |
+
+影响分析：新增 M3 的 CLI 与打包契约，并落实 M2 留项（AR-M2-01、CR-M2-01 打包侧）；不改变 M1/M2 已验收的运行时行为；受影响代码模块 `cli.py`（doctor 命令）、`deps.py`（检测/自愈）、`summarize/openai_compat.py`（模板解析顺序）、`pyproject.toml`（package data）、`prompts/`（迁移）；D-12（结构）、D-17（环境契约）语义扩展，其余 D-xx 不变。
+
+### 0.2 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -20,7 +33,7 @@
 
 影响分析：仅措辞澄清，与 v1.4 以来的 partial 复用契约一致；代码按此实现（`shutdown(wait=True, cancel_futures=True)`）。其余 4 个 Gate C 条件（CR-M2-01/03/04/05）为实现层修补，无设计语义变化。
 
-### 0.2 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
+### 0.3 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -29,7 +42,7 @@
 
 影响分析：仅明确验收 fixture 的构造入口与第 3 条的 fixture 映射，无任何契约变化；M2 Gate D 结论（v1.5 APPROVED）不受影响。
 
-### 0.3 v1.4 → v1.5 变更清单（M2-R2 评审修订）
+### 0.4 v1.4 → v1.5 变更清单（M2-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -40,7 +53,7 @@
 
 影响分析：仅修补 M2 验收可执行性与缓存键口径，无需求方向变化；D-11/D-14 语义不变（验收方式收紧）；受影响代码模块同 v1.4 清单，另含 `tests/` 新增 M2 fixture 生成器；M1 已验收行为不变。
 
-### 0.4 v1.3 → v1.4 变更清单（M2-R1 评审修订）
+### 0.5 v1.3 → v1.4 变更清单（M2-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -53,7 +66,7 @@
 
 影响分析：仅收紧 M2 摘要链路契约，无需求方向变化；D-03/D-11/D-14 语义收紧，其余 D-xx 不变；受影响代码模块同 v1.3 清单，另含 `pipeline.py` 的 `summarizer` 注入参数与 CLI 的 `--no-summary` 优先级落实；M1 已验收行为不变。
 
-### 0.5 v1.2 → v1.3 变更清单（M2 设计增量）
+### 0.6 v1.2 → v1.3 变更清单（M2 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -66,7 +79,7 @@
 
 影响分析：仅新增 M2 摘要链路契约，不改变 M1 已验收的五阶段内核与续跑语义；受影响代码模块 `summarize/base.py`（新增 Protocol）、`summarize/openai_compat.py`（实现）、`pipeline.py`（summarize 阶段编排与补摘要入口）、`config.py`（`[llm]` 表与环境变量）、`prompts/`（新增模板）、`storage/jobs.py`（不改动，params 沿用 `summarize` 字段）；D-11（六段式）、D-14（M2 验收单）语义收紧为可自动化判定，其余 D-xx 不变。M1 已验收产物不受影响（v1.2 行为全部保留）。
 
-### 0.6 v1.1 → v1.2 变更清单
+### 0.7 v1.1 → v1.2 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -75,7 +88,7 @@
 
 影响分析：仅澄清 §4.1.1 的规则优先级与字段口径，不改变 R1 已确认的续跑目标；受影响代码模块 `segment/fixed_overlap.py`（sidecar 字段与校验）、`asr/funasr_local.py`（缓存键纳入块内容哈希）、`audio/ffmpeg.py`（内容哈希工具）；无 D-xx 语义变化。
 
-### 0.7 v1.0 → v1.1 变更清单
+### 0.8 v1.0 → v1.1 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -90,7 +103,7 @@
 | 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
 | 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
 
-### 0.8 v1.0 → v1.1 影响分析
+### 0.9 v1.0 → v1.1 影响分析
 
 - **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
 - **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
@@ -114,6 +127,7 @@
 | 任务目录（v1.1） | **CLI `-o` 即任务目录本身**（job_id = 目录名）；Web 服务用固定 jobs 根 + 生成 job_id |
 | M1 摘要行为（v1.1） | **M1 一律跳过摘要并明确提示**（无论 LLM 是否配置），摘要实现属 M2 |
 | M2 摘要行为（v1.4，DR-M2-01） | **配置 LLM 且未 `--no-summary` 即执行摘要**（`params.summarize=false` 优先级最高，覆盖“配置即摘要”）；未配置则跳过并明确提示（stage 仍 `done`）；`done + summarize=true + 缺 summary.md` 的任务 `resume` 自动补摘要；`summarize=false` 的任务 `resume` 为 no-op（要补摘要须用 `run` 同源重跑并开启摘要，按 §4.1.1 规则 3 更新 params） |
+| M3 CLI/打包（v1.8） | **CLI 三个命令：`run` / `resume` / `doctor`**（`serve` 留 M4）；**prompts 模板随包安装**（`src/videosummary/prompts/` 登记 package data），安装后 `v2s` 入口开箱可用（AR-M2-01 / CR-M2-01 留项落地） |
 
 ## 3. Non-goals（v0.1 明确不做）
 
@@ -225,7 +239,7 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 
 空值规则：该段无内容时保留标题，正文写“无”。
 
-**模板契约（v1.1）**：`prompts/` 下 jinja2 模板；map 模板变量 `{{ chunk_text }}` `{{ chunk_index }}` `{{ chunk_count }}`；reduce 模板变量 `{{ title }}` `{{ partials }}`；每次 LLM 调用前渲染。**模板哈希**：模板文件内容的 sha256（取前 16 位），参与缓存键（见下）。
+**模板契约（v1.1；v1.8 定案解析顺序）**：jinja2 模板；map 模板变量 `{{ chunk_text }}` `{{ chunk_index }}` `{{ chunk_count }}`；reduce 模板变量 `{{ title }}` `{{ partials }}`；每次 LLM 调用前渲染。**模板哈希**：模板文件内容的 sha256（取前 16 位），参与缓存键（见下）。**模板目录解析顺序（v1.8，AR-M2-01/CR-M2-01）**：`VIDEOSUMMARY_PROMPTS_DIR` 环境变量 → 包内 `videosummary/prompts/`（importlib.resources，pip 安装后可用）→ 仓库根 `prompts/`（开发期回退）。
 
 **Summarizer 接口契约（v1.4）**：`Summarizer` Protocol 包含两个方法——
 
@@ -259,6 +273,20 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 - `transcript.txt`：每行 `[HH:MM:SS] 句子`，时间戳为句起点。
 - `transcript.json`：`{metadata, segments: [{start, end, text}], text}`；`start`/`end` 为浮点秒、保留原始精度。
 
+### 4.5 CLI 契约（v1.8 新增，M3）
+
+**命令清单**：`v2s run` / `v2s resume`（已有，语义见 §4.1.1）+ `v2s doctor`（M3 新增）；`v2s serve` 属 M4。
+
+**`v2s doctor [--fix]`——环境自检（落实 §7.1 环境契约）**：
+
+- 逐项检测并报告 OK/缺失：Python 解释器（≥3.10）、ffmpeg/ffprobe、yt-dlp、funasr/torch（按 §7.1 检测顺序定位）、摘要模板（包数据可读）、LLM 配置（仅报告已配置/未配置与 model 名；不打印 api_key，不做连通性调用）。
+- `--fix` 执行自愈：缺 ffmpeg/yt-dlp → 下载便携版到 `~/.cache/videosummary/bin`；缺 funasr/torch → 打印 venv 引导命令（约 2GB，**不自动安装**）；模板缺失属打包缺陷，报告错误版本信息。
+- 退出码：全部就绪 `0`；有缺失项 `2`。
+
+**启动轻量自检**：`run` / `resume` 在接入阶段前检查 ffmpeg/ffprobe/yt-dlp（URL 输入时）与转写所需 funasr；缺失则 **fail fast**，输出缺失项 + 一键修复命令（`v2s doctor --fix`），退出码 `2`，不写任何任务产物。
+
+**退出码约定（v1.8）**：`0` 成功；`1` 一般运行错误（任务 `failed`）；`2` 环境缺失（未创建/未改动任务）。
+
 ## 5. 项目结构
 
 ```text
@@ -280,9 +308,11 @@ videoSummary/
 │   ├── asr/      base / funasr_local    # ★ FunASR 后端
 │   ├── summarize/ base / openai_compat  # ★ OpenAI 兼容摘要（M2；M1 为跳过桩）
 │   ├── storage/  jobs               # job.json 状态机 + params 持久化
+│   ├── prompts/  map.md.j2 / reduce.md.j2   # 摘要模板（package data，v1.8 随包安装）
 │   └── transcript.py         # 逐字稿写出
-├── prompts/                  # jinja2 摘要模板（map.md.j2 / reduce.md.j2）
 └── tests/                    # 纯逻辑单测（不依赖 ffmpeg/模型）
+                              # 注：仓库根 prompts/ 为开发期回退副本（v1.8 前遗留），
+                              # 模板规范来源以包内 videosummary/prompts/ 为准（§4.3）
 ```
 
 ## 6. 里程碑
@@ -343,12 +373,26 @@ videoSummary/
 - **期望**：产出 `summary.md`，六段标题齐全；`run.json` 记录 model 且全文无 api_key 明文。
 - **判定**：六段齐全且非空（空段写“无”）；人工抽查“脉络”一段时间段标注与 `transcript.json` 对应；真实调用记录（脱敏）归档 `docs/review/records/evidence/m2/`。
 
-### 6.3 M3 验收单
+### 6.3 M3 验收单（v1.8 重写）
 
-- **输入**：干净环境（清空 `~/.cache/videosummary` 或新机）。
-- **命令**：`v2s run <本地测试文件> -o ./out`。
-- **期望**：缺 ffmpeg/yt-dlp/FunASR 时按 §7 环境契约自检并自愈（或给出可执行的一键修复提示），最终一条命令端到端跑通。
-- **判定**：exit 0 且产物齐全；自检/修复过程日志归档。
+**A. 自动化验收（可复现）**
+
+- **输入**：临时构造的 PATH/bin 目录（模拟 ffmpeg 缺失/命中各检测位）；包内模板。
+- **命令**：`PYTHONPATH=src python -m unittest discover -s tests -p "test_doctor*.py" -v`（CLI smoke 经 typer `CliRunner`，不依赖真实下载）。
+- **期望**：
+  1. 检测顺序：`locate_tool` 按 环境变量/配置 → PATH → `~/.cache/videosummary/bin` → 旧 skill 缓存 的顺序命中（§7.1）；
+  2. `doctor` 输出逐项 OK/缺失与修复建议；全就绪退出码 `0`，有缺失退出码 `2`；输出不含 api_key；
+  3. 包数据：安装态等价路径下 `importlib.resources` 可读 `map.md.j2` / `reduce.md.j2`，且与仓库根 `prompts/` 回退副本一致；
+  4. 启动自检：缺 ffmpeg 时 `run` fail fast、退出码 `2`、任务目录无产物；
+  5. CLI smoke：`run --help` / `resume --help` / `doctor --help` 正常。
+- **判定**：全部用例通过；证据归档 `docs/review/records/evidence/m3/`。
+
+**B. 人工验收单（干净环境，落实 AR-M2-01）**
+
+- **输入**：干净 venv（或清缓存目录 `~/.cache/videosummary`）+ M2 已验收任务目录 `.acceptance/m1/bv1c-out/`。
+- **命令**：干净 venv 中 `pip install .` → `v2s doctor` → `v2s resume .acceptance/m1/bv1c-out`（M2 B 复跑，验证安装后的 `v2s` 入口与包内模板）。
+- **期望**：`doctor` 报告各项状态（缺失项给出一键修复提示）；`v2s resume` 命中 `summary_key` 复用（不重算）或摘要重建成功；产物布局与源码运行一致。
+- **判定**：exit 0 且产物齐全；doctor/resume 输出与复跑结果归档 `docs/review/records/evidence/m3/`。
 
 ### 6.4 M4 验收单
 
