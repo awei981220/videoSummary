@@ -7,17 +7,17 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| Gate D 设计/需求 | R2 / 3 | **通过（带条件）** | Minor 1（DR-09 文字澄清） | [`R2-design-review.md`](records/R2-design-review.md) |
-| Gate C 代码合规 | R2 / 3 | **不通过** | Major 3（CR-11/12/13）；Minor 1（CR-14） | [`R2-code-review.md`](records/R2-code-review.md) |
-| Gate A 验收 | 未启动 | — | 预检 Blocker 1（AC-01） | 见 R2 代码报告 §5 |
+| Gate D 设计/需求 | R3 / 3 | **通过** | 无 | [`R3-design-review.md`](records/R3-design-review.md) |
+| Gate C 代码合规 | R3 / 3 | **通过** | 无（Gate C） | [`R3-code-review.md`](records/R3-code-review.md) |
+| Gate A 验收 | 未启动 | — | **AC-01**：M1 fixture/真实视频证据缺失 | 见 R3 代码报告 §5 |
 
-基线：[`R2-baseline.md`](records/R2-baseline.md)（34 个文件 SHA-256）。R1 报告与基线保留为历史。复现证据：[`records/evidence/`](records/evidence/)。
+基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）。R1/R2 报告与基线保留为历史。复现证据：[`records/evidence/`](records/evidence/)。
 
 ## 下一动作
 
-1. **设计方**：把 DR-09 的两点（规则 4 优先于规则 5；sidecar `audio_duration` = 块自身时长）写入 `docs/DESIGN.md` v1.2，与 R3 一起提交。
-2. **编码方**：提交 `records/R2-code-response.md`，逐条响应 CR-11–CR-14；重点修“级联失效真正使 ASR 缓存失效”“sidecar 校验块自身音频”“损坏 audio.wav 重归一化”，并补 AC-01 的 M1 fixture/真实视频证据，进入 R3。
-3. **人工**：当前无需裁定；只有 R3 仍不通过时，才需要处理《分歧摘要》。
+1. **编码方**：补 AC-01——`docs/DESIGN.md` §6.1A 的 1205s 合成 fixture + mock ASR 端到端用例，以及 §6.1B 的真实 B 站视频证据（`job.json`/`run.json`/`transcript.txt` 590–610s）。
+2. **评审方**：按 Gate A 验收单复核；这是独立验收门，不再自动开 Gate D/C 第 4 轮。
+3. **推送**：Gate A 通过后按 R-16 提交 `PUSH-REQUEST`，人工确认 commit/分支/远端后才可 push。
 
 > 操作权限（2026-11-23）：`docs/review/**`、`src/**`、`tests/**` 在 `workspace-write` 下已可写；评审与工作区内沙盒测试不再为这些操作请求完全权限。DSH 的审批是**一次性**的，没有 per-path / per-command 的“永久放行”白名单；只有写工作区外、改 ACL、装系统依赖等真正越界的操作才仍可能请求审批。
 >
