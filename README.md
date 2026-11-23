@@ -9,7 +9,7 @@ v2s run ./本地视频.mp4 -o ./out --no-summary
 v2s resume ./out
 ```
 
-设计与路线图见 [DESIGN.md](DESIGN.md)。当前进度：M1（pipeline 内核 + 重叠分块）。
+设计与路线图见 [docs/DESIGN.md](docs/DESIGN.md)。当前进度：M1（pipeline 内核 + 重叠分块）。
 
 ## 配置（可选）
 
