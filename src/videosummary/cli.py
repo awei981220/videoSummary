@@ -1,0 +1,78 @@
+"""CLI 入口：videosummary / v2s。
+
+    v2s run <URL或本地文件> -o ./out     # 端到端：转写 + 摘要
+    v2s run <输入> -o ./out --no-summary  # 只转写
+    v2s resume ./out                      # 断点续跑 / LLM 配好后补摘要
+    v2s serve                             # 启动本地 Web 服务（M4）
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import typer
+
+from .models import JobStage
+from .pipeline import run_pipeline
+from .storage.jobs import Job
+
+app = typer.Typer(help="把视频 URL / 本地媒体变成带时间戳的逐字稿和结构化摘要")
+
+
+def _print_event(stage: JobStage, message: str) -> None:
+    label = {
+        JobStage.DOWNLOADING: "下载/读取",
+        JobStage.NORMALIZING: "音频归一化",
+        JobStage.SEGMENTING: "分块",
+        JobStage.TRANSCRIBING: "语音识别",
+        JobStage.SUMMARIZING: "摘要",
+        JobStage.DONE: "完成",
+    }.get(stage, stage.value)
+    typer.echo(f"[{label}] {message}")
+
+
+@app.command()
+def run(
+    source: str = typer.Argument(..., help="视频 URL 或本地音视频文件路径"),
+    output: Path = typer.Option(..., "-o", "--output", help="输出目录"),
+    language: str | None = typer.Option(None, help="语言代码（zh/en/...），缺省自动检测"),
+    hotwords: str | None = typer.Option(None, help="热词，逗号分隔"),
+    chunk_seconds: int = typer.Option(600, help="分块长度（秒）"),
+    overlap: int = typer.Option(5, help="重叠带宽度（秒），消除边界识别损伤"),
+    no_summary: bool = typer.Option(False, "--no-summary", help="只转写，不摘要"),
+) -> None:
+    words = [w.strip() for w in hotwords.split(",") if w.strip()] if hotwords else None
+    txt = run_pipeline(
+        source,
+        output,
+        language=language,
+        hotwords=words,
+        chunk_seconds=chunk_seconds,
+        overlap_seconds=overlap,
+        summarize=not no_summary,
+        on_event=_print_event,
+    )
+    typer.echo(f"逐字稿: {txt}")
+
+
+@app.command()
+def resume(output: Path = typer.Argument(..., help="已有任务的输出目录")) -> None:
+    job = Job.load_existing(output.expanduser().resolve())
+    source = job.read()["source"]
+    typer.echo(f"续跑任务: {source}")
+    txt = run_pipeline(source, output, on_event=_print_event)
+    typer.echo(f"逐字稿: {txt}")
+
+
+@app.command()
+def serve(host: str = "127.0.0.1", port: int = 8321) -> None:
+    typer.echo("M4 里程碑实现：FastAPI + SSE + 无构建 Web 页")
+    raise typer.Exit(code=1)
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()
