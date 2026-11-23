@@ -1,15 +1,27 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 版本：1.4 ｜ 状态：M2-R1 修订（落实 DR-M2-01~06，待 Gate D R2 复审） ｜ 2026-11-23
+> 版本：1.5 ｜ 状态：M2-R2 修订（落实 DR-M2-07~10，待 Gate D R3 复审） ｜ 2026-11-23
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
 > v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
 > v1.1 基线：`sha256:b416515c052811f10628f7af5d8c9f71502b30b30734a8c8f952f7e2c1ca71a1`
 > v1.2 基线：`sha256:f1a7ecc93db230ec897e4c67bd22261cad317dc085e3a1e2a54bf306bacd940d`
 > v1.3 基线：`sha256:7d015657a3ae59a5539ef1788e1071652fbfbc79b5a19fc83dcacb3465da50fa`
+> v1.4 基线：`sha256:9b60f2e0fc7188acea72b469b44db96e6051757478082752bb25ceeb8a88bab0`
 
 ## 0. 变更说明（依 R-13）
 
-### 0.1 v1.3 → v1.4 变更清单（M2-R1 评审修订）
+### 0.1 v1.4 → v1.5 变更清单（M2-R2 评审修订）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §6.2A | 新增 M2 专用 fixture 定义（程序生成 ≥12000 字符合成 transcript，≥4 片），并发断言移至该 fixture；M1 fixture 仍用于边界/续跑 | DR-M2-07 |
+| 2 | §4.3 | `signature()` 字段补 `language`，与 `summary_key` 口径一致 | DR-M2-08 |
+| 3 | §6.2A 第 4 条 | 失效断言拆项：map 模板/model/language/max_tokens → 相关 partial + summary 重算；reduce 模板 → 仅 summary 重算（partial 复用）；base_url → 不重算 | DR-M2-09 |
+| 4 | §4.1.1 规则 3 / §6.2A 第 7 条 | 已有摘要任务 `run --no-summary` 重跑：旧 `summary.md`/`summary/` **保留**并明确提示（与孤儿块“不删除”同一纪律）；验收拆分全新/已有两种情形 | DR-M2-10 |
+
+影响分析：仅修补 M2 验收可执行性与缓存键口径，无需求方向变化；D-11/D-14 语义不变（验收方式收紧）；受影响代码模块同 v1.4 清单，另含 `tests/` 新增 M2 fixture 生成器；M1 已验收行为不变。
+
+### 0.2 v1.3 → v1.4 变更清单（M2-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -22,7 +34,7 @@
 
 影响分析：仅收紧 M2 摘要链路契约，无需求方向变化；D-03/D-11/D-14 语义收紧，其余 D-xx 不变；受影响代码模块同 v1.3 清单，另含 `pipeline.py` 的 `summarizer` 注入参数与 CLI 的 `--no-summary` 优先级落实；M1 已验收行为不变。
 
-### 0.2 v1.2 → v1.3 变更清单（M2 设计增量）
+### 0.3 v1.2 → v1.3 变更清单（M2 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -35,7 +47,7 @@
 
 影响分析：仅新增 M2 摘要链路契约，不改变 M1 已验收的五阶段内核与续跑语义；受影响代码模块 `summarize/base.py`（新增 Protocol）、`summarize/openai_compat.py`（实现）、`pipeline.py`（summarize 阶段编排与补摘要入口）、`config.py`（`[llm]` 表与环境变量）、`prompts/`（新增模板）、`storage/jobs.py`（不改动，params 沿用 `summarize` 字段）；D-11（六段式）、D-14（M2 验收单）语义收紧为可自动化判定，其余 D-xx 不变。M1 已验收产物不受影响（v1.2 行为全部保留）。
 
-### 0.3 v1.1 → v1.2 变更清单
+### 0.4 v1.1 → v1.2 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -44,7 +56,7 @@
 
 影响分析：仅澄清 §4.1.1 的规则优先级与字段口径，不改变 R1 已确认的续跑目标；受影响代码模块 `segment/fixed_overlap.py`（sidecar 字段与校验）、`asr/funasr_local.py`（缓存键纳入块内容哈希）、`audio/ffmpeg.py`（内容哈希工具）；无 D-xx 语义变化。
 
-### 0.4 v1.0 → v1.1 变更清单
+### 0.5 v1.0 → v1.1 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -59,7 +71,7 @@
 | 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
 | 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
 
-### 0.5 v1.0 → v1.1 影响分析
+### 0.6 v1.0 → v1.1 影响分析
 
 - **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
 - **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
@@ -144,7 +156,7 @@ Web 多用户、GPU 加速、说话人分离、字幕导出（SRT/VTT）、翻�
 
 1. **可续跑状态集**：非终态（`queued`…`summarizing`）与 `failed` 可续跑；`done` 且产物齐全时 `resume` 为 no-op，直接报告产物位置。**补摘要契约（v1.4，DR-M2-01）**：`done + params.summarize=true + 缺 summary.md` → `resume` 自动补摘要（只执行 summarize 阶段）；`done + params.summarize=false` → `resume` 仍为 no-op，提示“可用 `run` 同源重跑并开启摘要”（按规则 3 更新 params，不新增 resume 命令行开关）。
 2. **参数持久化**：首次 `run` 把 `params` 写入 `job.json`；`resume` 一律使用 `job.json` 的 `params`，不接受命令行覆盖（要改参数请用 `run` 重跑该目录）。
-3. **`run` 复用已有任务目录**：`source` 相同 → 以本次 CLI 参数为准更新 `params`，下游产物按签名机制自动失效重建；`source` 不同 → **fail fast** 报错退出，不得静默混用。
+3. **`run` 复用已有任务目录**：`source` 相同 → 以本次 CLI 参数为准更新 `params`，下游产物按签名机制自动失效重建；`source` 不同 → **fail fast** 报错退出，不得静默混用。**摘要关闭时的旧产物（v1.5，DR-M2-10）**：新 `params.summarize=false` 而目录已有 `summary.md`/`summary/` → 旧摘要产物**保留**（与孤儿块“不删除”同一纪律），并在输出中明确提示“已关闭摘要，旧摘要仍保留在任务目录”。
 4. **恢复语义**：“从最后完成的阶段恢复”= 启动时逐阶段校验产物有效性，跳过仍有效的阶段，从第一个失效阶段继续；一旦某阶段失效，其下游阶段强制重跑（级联失效）。`job.json` 的 `stage` 只随**实际执行**的阶段推进，不因复用产物而回退。**优先级（v1.2，DR-09）**：规则 4 高于规则 5 的缓存复用——上游失效/重切时，下游缓存必须失效或强制重跑；实现上以内容哈希保证（sidecar 记录源音频内容哈希、ASR 缓存键纳入块内容哈希），内容变化即自动失效。
 5. **产物复用/失效条件**：
    - `source/`：媒体文件存在且 `ffprobe` 可探测时长 → 复用；临时后缀（`.part`/`.ytdl`/`.tmp`）不视为产物；校验失败删除重下。
@@ -199,7 +211,7 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 **Summarizer 接口契约（v1.4）**：`Summarizer` Protocol 包含两个方法——
 
 - `summarize(segments, work_dir, *, title=None) -> Path`：对全局句段执行 切片 → map（片级并行，见并发模型）→ reduce（六段式）→ 原子写出 `summary.md` 并返回其路径；幂等，可中断续跑。
-- `signature() -> dict`：摘要器签名（backend / model / 切片参数 / map 与 reduce 模板哈希 / `max_tokens`），即 §4.1.1 规则 5 的 `summary_key` 摘要侧字段。
+- `signature() -> dict`：摘要器签名（backend / model / language / 切片参数 / map 与 reduce 模板哈希 / `max_tokens`），即 §4.1.1 规则 5 的 `summary_key` 摘要侧字段（v1.5 补 `language`，DR-M2-08）。
 
 **注入点（v1.4，DR-M2-05）**：`run_pipeline(..., summarizer=None)`——与 M1 的 `audio_backend`/`segmenter`/`asr_backend` 同一注入方式；`None` 时按配置实例化 `OpenAICompatSummarizer`，未配置则按 §4.3 未配置语义跳过。验收 A 的 mock 经此参数注入，禁止 monkeypatch。
 
@@ -283,16 +295,25 @@ videoSummary/
 
 **A. 自动化验收（可复现，mock LLM）**
 
-- **输入**：M1 fixture 产物（合成 1205s 音频 + mock ASR 的 transcript）；Summarizer 用可控 mock（按片返回固定六段式 partial，可注入指定片抛异常），经 `run_pipeline(..., summarizer=mock)` 注入（DR-M2-05，禁止 monkeypatch）。
+- **输入**：
+  - **M1 fixture**：合成 1205s 音频 + mock ASR 的 transcript（4 个短句，仅 1 片）——用于开关组合、未配置、单片续跑等不依赖片数的断言；
+  - **M2 fixture（v1.5，DR-M2-07）**：程序生成的合成 `transcript.json`——120 句 × 约 110 字符 ≈ 12000+ 字符，按 3000 字符/片切出 **≥4 片**；直接构造 transcript 落盘（不走 ASR），Summarizer 用可控 mock（按片返回固定六段式 partial，可注入指定片抛异常、可记录在飞片数）——用于并发、partial 缓存、失效键等依赖多片的断言。
+  - mock 一律经 `run_pipeline(..., summarizer=mock)` 注入（DR-M2-05，禁止 monkeypatch）。
 - **命令**：`PYTHONPATH=src python -m unittest discover -s tests -p "test_summarize*.py" -v`。
 - **期望**：
   1. 六段式：`summary.md` 六个二级标题齐全且顺序固定（概览/要点/脉络/细节/观点/行动），空段写“无”；
   2. 模板渲染：map 模板收到 `chunk_text`（片内每句带 `[HH:MM:SS]`）/`chunk_index`/`chunk_count`，reduce 模板收到 `title`/`partials`；
   3. 中断续跑：map 中途抛异常 → `stage=failed` → `resume` 后已完成 partial 复用（mtime 不变）、只补未完成片、最终 `done`；
-  4. 缓存失效（统一 `summary_key`）：map 模板 / reduce 模板 / model / language / `max_tokens` 任一变化 → 相关 partial 与 `summary.md` 全部重算；`base_url` 变化 → 不重算（显式非失效键）；
-  5. 并发（DR-M2-03）：mock 记录最大在飞片数 ≥2 且 ≤ `map_workers`；partials 按片序合并，与完成顺序无关；
+  4. 缓存失效（统一 `summary_key`，逐项断言，DR-M2-09）：
+     - map 模板 / model / language / `max_tokens` 任一变化 → 相关 partial 全部重算（mtime 全变）且 `summary.md` 重算；
+     - reduce 模板变化 → **仅** `summary.md` 重算，全部 partial 复用（mtime 不变）；
+     - `base_url` 变化 → partial 与 `summary.md` 均复用（显式非失效键）；
+  5. 并发（DR-M2-03/07，M2 fixture）：`map_workers=4` 下 mock 记录最大在飞片数 **≥2 且 ≤4**；`map_workers=1` 时最大在飞 =1；partials 按片序（index 升序）合并，与完成顺序无关；
   6. 原子性与完整性（DR-M2-04）：损坏/半写 partial 视为 miss 重算；缺标题的 `summary.md` 视为失效重算；最终 `summary.md` 由 `os.replace` 落盘（无半成品窗口）；
-  7. 开关组合（DR-M2-01）：已配置 LLM + `--no-summary` → 无 `summary.md`；`done + summarize=false` 的 `resume` 为 no-op；`done + summarize=true + 缺 summary.md` 的 `resume` 自动补摘要；
+  7. 开关组合（DR-M2-01/10）：
+     - 全新任务：已配置 LLM + `--no-summary` → 无 `summary.md`；
+     - 已有摘要任务：`run` 同源重跑 + `--no-summary` → 旧 `summary.md`/`summary/` 保留且有明确提示；
+     - `done + summarize=false` 的 `resume` 为 no-op；`done + summarize=true + 缺 summary.md` 的 `resume` 自动补摘要；
   8. 未配置 LLM：跳过摘要并提示、`stage=done`、无 `summary.md`；`resume` 补摘要提示未配置且不报错。
 - **判定**：全部用例通过；证据（命令 + 输出）归档 `docs/review/records/evidence/m2/`。
 
