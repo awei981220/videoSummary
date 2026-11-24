@@ -1,0 +1,27 @@
+[OK] python: C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe（3.13.13）
+[缺失] ffmpeg: 未找到
+    建议：v2s doctor --fix 可自动下载安装
+[缺失] ffprobe: 未找到
+    建议：v2s doctor --fix 可自动下载安装
+[缺失] yt-dlp: 未找到
+    建议：v2s doctor --fix 可自动下载安装
+[OK] funasr/torch: 当前解释器可用（选定解释器: C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe）
+[OK] prompts: 包数据 map.md.j2 / reduce.md.j2 可读
+[OK] llm: 已配置（model: MiniMax-M3.1-Flash）
+选定解释器: C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe
+缺失项: ffmpeg、ffprobe、yt-dlp（v2s doctor --fix 可修复工具类缺失）
+下载 https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip
+ffmpeg 9.0.2-essentials 安装完成 → D:\kimi\Workspaces\videoSummary\.acceptance\m3\gate-a\s2-home\.cache\videosummary\bin\ffmpeg.exe
+ffprobe 9.0.2-essentials 安装完成 → D:\kimi\Workspaces\videoSummary\.acceptance\m3\gate-a\s2-home\.cache\videosummary\bin\ffprobe.exe
+下载 https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp.exe
+yt-dlp 2026.10.26 安装完成 → D:\kimi\Workspaces\videoSummary\.acceptance\m3\gate-a\s2-home\.cache\videosummary\bin\yt-dlp.exe
+--fix 完成：ffmpeg, ffprobe, yt-dlp
+—— 复检 ——
+[OK] python: C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe（3.13.13）
+[OK] ffmpeg: D:\kimi\Workspaces\videoSummary\.acceptance\m3\gate-a\s2-home\.cache\videosummary\bin\ffmpeg.exe
+[OK] ffprobe: D:\kimi\Workspaces\videoSummary\.acceptance\m3\gate-a\s2-home\.cache\videosummary\bin\ffprobe.exe
+[OK] yt-dlp: D:\kimi\Workspaces\videoSummary\.acceptance\m3\gate-a\s2-home\.cache\videosummary\bin\yt-dlp.exe
+[OK] funasr/torch: 当前解释器可用（选定解释器: C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe）
+[OK] prompts: 包数据 map.md.j2 / reduce.md.j2 可读
+[OK] llm: 已配置（model: MiniMax-M3.1-Flash）
+选定解释器: C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe

@@ -1,0 +1,8 @@
+续跑任务: https://www.bilibili.com/video/BV1cAyYzxEaT
+[下载/读取] 复用已有媒体: source.mp4
+[音频归一化] 复用 audio.wav（810.5s）
+[分块] 2 块，每块 600s+5s 重叠
+[语音识别] 识别完成，共 381 句
+[摘要] 复用已有 summary.md（summary_key 一致）
+[完成] D:\kimi\Workspaces\videoSummary\.acceptance\m1\bv1c-out\transcript.txt
+逐字稿: D:\kimi\Workspaces\videoSummary\.acceptance\m1\bv1c-out\transcript.txt

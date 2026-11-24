@@ -1,0 +1,8 @@
+[OK] python: D:\kimi\Workspaces\videoSummary\.acceptance\m3\gate-a\venv-clean\Scripts\python.exe（3.13.13）；选定解释器 C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe（3.13.13）
+[OK] ffmpeg: C:\Users\awei98\.cache\video-to-summary\bin\ffmpeg.exe
+[OK] ffprobe: C:\Users\awei98\.cache\video-to-summary\bin\ffprobe.exe
+[OK] yt-dlp: C:\Users\awei98\.cache\video-to-summary\bin\yt-dlp.exe
+[OK] funasr/torch: 选定解释器具备 funasr/torch: C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe；当前解释器不具备，run/resume 需用重启命令（C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe -m videosummary.cli run ... 形式）
+[OK] prompts: 包数据 map.md.j2 / reduce.md.j2 可读
+[OK] llm: 已配置（model: MiniMax-M3.1-Flash）
+选定解释器: C:\Users\awei98\.cache\video-to-summary\venv\Scripts\python.exe
