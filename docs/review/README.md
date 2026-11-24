@@ -13,6 +13,16 @@
 
 基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收基线 [`R2-acceptance-baseline.md`](records/R2-acceptance-baseline.md)。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
 
+## M4 状态（2026-11-24）
+
+| 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
+|---|---|---|---|---|
+| M4 Gate D 设计/需求 | M4-R1 / 3 | **不通过** | Major 4（DR-M4-01/02/03/04）；Minor 3 | [`M4-R1-design-review.md`](records/M4-R1-design-review.md) |
+
+基线：[`M4-R1-baseline.md`](records/M4-R1-baseline.md)。M3 已完成；M4 轮次独立计数。
+
+**M4 下一动作**：设计方提交 `M4-R1-design-response.md` 并修订 `docs/DESIGN.md` v1.12，重点闭合 host 安全边界、EventSource 终态关闭、done 缺摘要 resume、snapshot 订阅竞态；然后进入 **M4-R2**。
+
 ## M3 状态（2026-11-24，已收口）
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
