@@ -17,11 +17,12 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M4 Gate D 设计/需求 | M4-R1 / 3 | **不通过** | Major 4（DR-M4-01/02/03/04）；Minor 3 | [`M4-R1-design-review.md`](records/M4-R1-design-review.md) |
+| M4 Gate D 设计/需求 | M4-R2 / 3 | **通过（带 2 个 Minor 条件）** | DR-M4-08/09 进 Gate C | [`M4-R2-design-review.md`](records/M4-R2-design-review.md) |
+| M4 Gate C 代码合规 | 未启动 | — | — | — |
 
-基线：[`M4-R1-baseline.md`](records/M4-R1-baseline.md)。M3 已完成；M4 轮次独立计数。
+基线：[`M4-R2-baseline.md`](records/M4-R2-baseline.md)。M3 已完成；M4 设计定稿 v1.12。
 
-**M4 下一动作**：设计方提交 `M4-R1-design-response.md` 并修订 `docs/DESIGN.md` v1.12，重点闭合 host 安全边界、EventSource 终态关闭、done 缺摘要 resume、snapshot 订阅竞态；然后进入 **M4-R2**。
+**M4 下一动作**：进入 Gate C。编码/测试必须落实：① 已终态连接补发终态事件或页面按 `snapshot.stage` close；② `done + 缺 summary + LLM 未配置` 的 Web resume 明确反馈；③ 其余 §6.4A 断言与 M1–M3 65 用例回归。
 
 ## M3 状态（2026-11-24，已收口）
 
