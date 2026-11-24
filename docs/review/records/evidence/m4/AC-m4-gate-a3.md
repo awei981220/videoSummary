@@ -42,6 +42,10 @@ segmenting 阶段实测仅 1–3 秒（810s WAV 切 2 块），两轮 1s 轮询�
 
 ## 5. 现状
 
-- 本地新增提交：CSS 修复（`6c84613`）、转写进入事件修复、A3 证据（本文件及截图）。
+- 本地新增提交：CSS 修复（`6c84613`）、转写进入事件修复（`231cbe5`）、A3 证据（本文件及截图）。
 - 回归：venv 79/79 OK；托管 Python 79 OK（16 项环境跳过）。
 - jobs 根保留 `…prsq`（A1）、`…l2l8`（A2 主）、`…rve7`（A2 SSE）、`…ya79`（A3）、`…cm6u`（A3）可复查；服务已停止。
+
+## 6. 已知非阻断项（Advisory 登记，M4-A3 评审建议发布前记录）
+
+- **AD-M4-A3-01**：`14-a3-segmenting.png` 为修复前滞后帧（采集时列表已 transcribing、详情区仍 segmenting）。segmenting 实测仅 1–3 秒，严格同帧截图不可强求，阶段权威证据为 `gate-a2-sse-stream.log`；该图仅证明 segmenting 文案渲染可读。转写进入事件已在 `231cbe5` 修复（图 13 为修复后实时效果）。
