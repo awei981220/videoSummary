@@ -18,11 +18,12 @@
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
 | M3 Gate D 设计/需求 | M3-R3 / 3 | **通过** | 无 | [`M3-R3-design-review.md`](records/M3-R3-design-review.md) |
-| M3 Gate C 代码合规 | M3-C1 / 3 | **不通过** | Blocker 1（CR-M3-01 `source_dir`）；Major 1（CR-M3-02 POSIX 可执行位）；Minor 3 | [`M3-C1-code-review.md`](records/M3-C1-code-review.md) |
+| M3 Gate C 代码合规 | M3-C2 / 3 | **通过** | 0 Blocker/Major；2 条 Gate A 实测条件 | [`M3-C2-code-review.md`](records/M3-C2-code-review.md) |
+| M3 Gate A 验收 | 未启动 | — | 真实 `--fix`/`v2s run` 未执行 | — |
 
-基线：[`M3-C1-baseline.md`](records/M3-C1-baseline.md)。M2 已完成；M3 设计定稿 v1.10。
+基线：[`M3-C2-baseline.md`](records/M3-C2-baseline.md)。M2 已完成；M3 设计 v1.10、代码通过 Gate C。
 
-**M3 下一动作**：编码方修复 CR-M3-01/02，并补 URL 与 mac fake 用例、清理 `test_same_source` 的 `except Exception: pass`；提交 `M3-C1-code-response.md` 后进入 **M3-C2**。M3 Gate A 暂不启动。
+**M3 下一动作**：执行 Gate A 两场景：① 干净 venv + 保留工具 + 纯 resume；② Windows 清缓存 → `doctor --fix` 真实下载 → 选定解释器 `v2s run` 端到端；mac 可用时补 `S_IXUSR` 实测。证据归档 `evidence/m3/`。
 
 ## M2 状态（2026-11-23）
 
