@@ -18,11 +18,12 @@
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
 | M4 Gate D 设计/需求 | M4-R2 / 3 | **通过（带 2 个 Minor 条件）** | DR-M4-08/09 进 Gate C | [`M4-R2-design-review.md`](records/M4-R2-design-review.md) |
-| M4 Gate C 代码合规 | M4-C1 / 3 | **不通过** | Major 1（CR-M4-01 失效 summary resume）；Minor 2 | [`M4-C1-code-review.md`](records/M4-C1-code-review.md) |
+| M4 Gate C 代码合规 | M4-C2 / 3 | **通过（带 1 个 Minor 条件）** | CR-M4-04 留 Gate A | [`M4-C2-code-review.md`](records/M4-C2-code-review.md) |
+| M4 Gate A 验收 | 未启动 | — | 真实浏览器/服务未执行 | — |
 
-基线：[`M4-C1-baseline.md`](records/M4-C1-baseline.md)。M3 已完成；M4 设计 v1.12。
+基线：[`M4-C2-baseline.md`](records/M4-C2-baseline.md)。M3 已完成；M4 设计 v1.12、代码通过 Gate C。
 
-**M4 下一动作**：修复 CR-M4-01（summary 有效性判定复用 `summary_valid`）、CR-M4-02（done 缺摘要按钮）、CR-M4-03（参数校验），补失效 summary 用例，提交 `M4-C1-code-response.md` 后进入 **M4-C2**。M4 Gate A 暂不启动。
+**M4 下一动作**：执行 Gate A：`v2s serve` + 浏览器提交 B 站短视频 URL，验证 SSE/终态无重复重连、done 缺摘要/失效 summary 的“补摘要”入口；修/验 CR-M4-04；证据归档 `evidence/m4/`。
 
 ## M3 状态（2026-11-24，已收口）
 
