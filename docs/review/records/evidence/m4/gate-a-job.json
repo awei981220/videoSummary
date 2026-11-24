@@ -1,0 +1,16 @@
+{
+  "id": "20261124-175424-prsq",
+  "source": "https://www.bilibili.com/video/BV1cAyYzxEaT",
+  "stage": "done",
+  "progress": 1.0,
+  "error": null,
+  "params": {
+    "chunk_seconds": 600,
+    "overlap_seconds": 5,
+    "language": null,
+    "hotwords": null,
+    "summarize": true
+  },
+  "created_at": "2026-11-24T09:54:24.591549+00:00",
+  "updated_at": "2026-11-24T09:57:08.196682+00:00"
+}
