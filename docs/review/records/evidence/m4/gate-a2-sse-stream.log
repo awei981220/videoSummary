@@ -1,0 +1,24 @@
+event: snapshot
+data: {"job_id": "20261124-182645-rve7", "stage": "queued", "progress": null, "detail": "", "error": null}
+
+event: stage
+data: {"job_id": "20261124-182645-rve7", "stage": "downloading", "progress": null, "detail": "https://www.bilibili.com/video/BV1cAyYzxEaT", "error": null}
+
+event: stage
+data: {"job_id": "20261124-182645-rve7", "stage": "normalizing", "progress": null, "detail": "C:\\Users\\awei98\\.videosummary\\jobs\\20261124-182645-rve7\\source\\source.mp4", "error": null}
+
+event: stage
+data: {"job_id": "20261124-182645-rve7", "stage": "segmenting", "progress": null, "detail": "2 块，每块 600s+5s 重叠", "error": null}
+
+event: progress
+data: {"job_id": "20261124-182645-rve7", "stage": "transcribing", "progress": 0.0, "detail": "识别完成，共 386 句", "error": null}
+
+event: stage
+data: {"job_id": "20261124-182645-rve7", "stage": "summarizing", "progress": null, "detail": "map-reduce 摘要中…", "error": null}
+
+event: stage
+data: {"job_id": "20261124-182645-rve7", "stage": "summarizing", "progress": null, "detail": "摘要完成：summary.md", "error": null}
+
+event: done
+data: {"job_id": "20261124-182645-rve7", "stage": "done", "progress": 1.0, "detail": "完成", "error": null}
+

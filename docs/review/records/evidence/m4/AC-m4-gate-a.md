@@ -22,6 +22,11 @@
 
 ## 3. 过程时间线（证据：`gate-a-stage-poll.log`）
 
+> 时间线修正（AR-M4-04）：轮询脚本于 **17:56:11** 才启动（提交后先做了 60s 前台等待），
+> 故 `gate-a-stage-poll.log` 仅覆盖 summarizing→done；17:54:24（提交时刻，来自任务 ID 时间戳）
+> 与 17:55:30（transcribing，来自当轮前台 API 查询输出）为人工记录，不在轮询日志内。
+> 从提交到终态的完整覆盖日志见 A2 补证 `gate-a2-stage-poll.log` 与 `gate-a2-sse-stream.log`。
+
 ```text
 17:54:24  浏览器提交 → queued
           → downloading（页面实时显示「downloading：<URL>」，截图 01）
@@ -56,8 +61,8 @@
 
 | 文件 | 内容 |
 |---|---|
-| `01-submitted-downloading.png` | 提交后 downloading 阶段页面 |
-| `02-transcribing.png` | transcribing 阶段页面 |
+| `01-submitted-downloading.png` | 提交后页面（AR-M4-01：经复核未入镜任务/阶段，仅作提交流程参考；有效阶段截图见 A2 的 09/10/11） |
+| `02-transcribing.png` | 转写期页面（同上，阶段画面以 A2 的 `11-a2-transcribing.png` 为准） |
 | `03-invalid-summary-buzhaiyao-button.png` | 失效摘要任务显示「补摘要」按钮 |
 | `04-resume-done.png` | 补摘要完成后 done 页面 |
 | `gate-a-stage-poll.log` | 主任务阶段轮询（30s 间隔，含时间戳） |
