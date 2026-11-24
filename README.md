@@ -28,6 +28,22 @@ v2s doctor --fix
 v2s serve
 ```
 
+**Windows PowerShell 完整流程**（`pip install -e .` 之后 `v2s` 入口落在 venv 的 `Scripts\` 下，任意目录直达，无需 `PYTHONPATH`）：
+
+```powershell
+# 只需一次：安装本项目到 venv
+& "$HOME\.cache\video-to-summary\venv\Scripts\python.exe" -m pip install -e D:\kimi\Workspaces\videoSummary
+
+# 之后每次使用（任何目录）：
+& "$HOME\.cache\video-to-summary\venv\Scripts\v2s.exe" doctor
+& "$HOME\.cache\video-to-summary\venv\Scripts\v2s.exe" serve
+
+# 或者激活 venv 后直接敲 v2s（每次新开窗口激活一次）：
+& "$HOME\.cache\video-to-summary\venv\Scripts\Activate.ps1"
+v2s doctor
+# 若激活脚本被策略拦截：Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
 在网页里粘贴一个视频 URL（如 `https://www.bilibili.com/video/BV…`）→ 提交任务 → 实时看阶段进度 → 完成后点「查看逐字稿」「查看摘要」。
 
 > 不安装也能跑：仓库根目录下用 `PYTHONPATH=src python -m videosummary.cli …` 替代 `v2s …`
