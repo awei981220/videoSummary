@@ -13,16 +13,16 @@
 
 基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收基线 [`R2-acceptance-baseline.md`](records/R2-acceptance-baseline.md)。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
 
-## M3 状态（2026-11-23）
+## M3 状态（2026-11-24）
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M3 Gate D 设计/需求 | M3-R3 / 3 | **通过** | 无（1 Advisory 留 Gate C） | [`M3-R3-design-review.md`](records/M3-R3-design-review.md) |
-| M3 Gate C 代码合规 | 未启动 | — | — | — |
+| M3 Gate D 设计/需求 | M3-R3 / 3 | **通过** | 无 | [`M3-R3-design-review.md`](records/M3-R3-design-review.md) |
+| M3 Gate C 代码合规 | M3-C1 / 3 | **不通过** | Blocker 1（CR-M3-01 `source_dir`）；Major 1（CR-M3-02 POSIX 可执行位）；Minor 3 | [`M3-C1-code-review.md`](records/M3-C1-code-review.md) |
 
-基线：[`M3-R3-baseline.md`](records/M3-R3-baseline.md)。M2 已完成；M3 设计定稿 v1.10。
+基线：[`M3-C1-baseline.md`](records/M3-C1-baseline.md)。M2 已完成；M3 设计定稿 v1.10。
 
-**M3 下一动作**：进入 M3 Gate C。实现/评审重点：`tools_manifest.toml` 实际 sha256/size 与真实下载、场景②选定解释器 `v2s run`、`--fix` fake 三用例 + Windows 真实下载、阶段集自检、M2 48 用例回归。
+**M3 下一动作**：编码方修复 CR-M3-01/02，并补 URL 与 mac fake 用例、清理 `test_same_source` 的 `except Exception: pass`；提交 `M3-C1-code-response.md` 后进入 **M3-C2**。M3 Gate A 暂不启动。
 
 ## M2 状态（2026-11-23）
 
