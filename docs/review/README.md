@@ -13,17 +13,19 @@
 
 基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收基线 [`R2-acceptance-baseline.md`](records/R2-acceptance-baseline.md)。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
 
-## M4 状态（2026-11-24）
+## M4 状态（2026-11-24，已收口）
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M4 Gate D 设计/需求 | M4-R2 / 3 | **通过（带 2 个 Minor 条件）** | DR-M4-08/09 进 Gate C | [`M4-R2-design-review.md`](records/M4-R2-design-review.md) |
-| M4 Gate C 代码合规 | M4-C2 / 3 | **通过（带 1 个 Minor 条件）** | CR-M4-04 留 Gate A | [`M4-C2-code-review.md`](records/M4-C2-code-review.md) |
-| M4 Gate A 验收 | M4-A2 / 3 | **不通过** | Major 2（AR-M4-01/05 阶段截图/UI 可读性）；Minor 1 | [`M4-A2-acceptance-review.md`](records/M4-A2-acceptance-review.md) |
+| M4 Gate D 设计/需求 | M4-R2 / 3 | **通过** | 无 | [`M4-R2-design-review.md`](records/M4-R2-design-review.md) |
+| M4 Gate C 代码合规 | M4-C2 / 3 | **通过** | 0 Blocker/Major | [`M4-C2-code-review.md`](records/M4-C2-code-review.md) |
+| M4 Gate A 验收 | M4-A3 / 3 | **通过** | 0 Blocker/Major；1 Advisory | [`M4-A3-acceptance-review.md`](records/M4-A3-acceptance-review.md) |
 
-基线：[`M4-A2-baseline.md`](records/M4-A2-baseline.md)。M3 已完成；M4 代码通过 C2，Gate A 待 A3。
+基线：[`M4-A3-baseline.md`](records/M4-A3-baseline.md)。**M4 已完成并收口**（设计 v1.12 / 代码 `6c84613`/`231cbe5` / 证据 `78460d1`）。
 
-**M4 下一动作**：修 CSS 前景/背景（标题/任务名/阶段可读），重采 downloading/segmenting/transcribing 三张截图（含任务 ID + 阶段），修正 AC 描述；进入 **M4-A3**（最后一轮）。
+Advisory：`14-a3-segmenting.png` 的列表/详情滞后帧；segmenting 权威证据为 `gate-a2-sse-stream.log`。
+
+**里程碑状态**：M1/M2/M3/M4 均已完成。后续为发布/维护，不再新增里程碑门禁。
 
 ## M3 状态（2026-11-24，已收口）
 
