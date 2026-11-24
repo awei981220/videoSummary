@@ -209,17 +209,19 @@ def run_pipeline(
     segmenter=None,
     asr_backend=None,
     summarizer=None,
+    ingester=None,
     tool_locator: ToolLocator | None = None,
     funasr_probe=None,
     env: Mapping[str, str] | None = None,
 ) -> Path:
     """端到端执行，返回 transcript.txt 路径。
 
-    audio_backend / segmenter / asr_backend / summarizer 可注入替换实现
-    （默认 FfmpegAudioBackend / FixedOverlapSegmenter / FunAsrLocalBackend /
-    OpenAICompatSummarizer），供测试与未来扩展使用（D-08 接口可替换；
-    summarizer 注入点见 docs/DESIGN.md §4.3，DR-M2-05）。
-    tool_locator / funasr_probe / env 为启动自检的注入缝（DR-M3-04 验收）。
+    audio_backend / segmenter / asr_backend / summarizer / ingester 可注入替换
+    实现（默认 FfmpegAudioBackend / FixedOverlapSegmenter / FunAsrLocalBackend /
+    OpenAICompatSummarizer / 按 source 类型选 YtDlp|LocalFileIngester），供测试
+    与未来扩展使用（D-08 接口可替换；summarizer 注入点见 docs/DESIGN.md §4.3，
+    DR-M2-05）。tool_locator / funasr_probe / env 为启动自检的注入缝
+    （DR-M3-04 验收）。
     """
     output = output_dir.expanduser().resolve()
     source = _normalize_source(source)
@@ -289,8 +291,9 @@ def run_pipeline(
         if media is None:
             job.set_stage(JobStage.DOWNLOADING)
             on_event(JobStage.DOWNLOADING, source)
-            ingester = YtDlpIngester() if is_url(source) else LocalFileIngester()
-            media, source_info = ingester.fetch(source, source_dir)
+            source_dir = output / "source"
+            fetcher = ingester or (YtDlpIngester() if is_url(source) else LocalFileIngester())
+            media, source_info = fetcher.fetch(source, source_dir)
             dirty = True
         else:
             on_event(JobStage.DOWNLOADING, f"复用已有媒体: {media.name}")

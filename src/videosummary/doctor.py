@@ -40,6 +40,7 @@ FUNASR_BOOTSTRAP_HINT = (
 
 ProbeFn = Callable[[Path], bool]
 LocateFn = Callable[[str], "str | None"]
+VersionProbeFn = Callable[[Path], "tuple[int, ...] | None"]
 
 
 @dataclass
@@ -107,6 +108,21 @@ def resolve_selected_interpreter(
         if candidate.is_file():
             return candidate
     return current or Path(sys.executable)
+
+
+def interpreter_version(interpreter: Path) -> tuple[int, ...] | None:
+    """子进程查询解释器版本，如 (3, 10, 11)；不可执行/输出不可解析返回 None。"""
+    try:
+        result = subprocess.run(
+            [str(interpreter), "-c",
+             "import sys; print('.'.join(map(str, sys.version_info[:3])))"],
+            capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode != 0:
+            return None
+        return tuple(int(p) for p in result.stdout.strip().split("."))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def probe_funasr(interpreter: Path) -> bool:
@@ -188,24 +204,48 @@ def check_environment(
     current: Path | None = None,
     locate: LocateFn | None = None,
     probe: ProbeFn | None = None,
+    version_probe: VersionProbeFn | None = None,
     config: Config | None = None,
     current_has: bool | None = None,
 ) -> DoctorReport:
-    """逐项检测（§4.5）。locate/probe/config/current_has 可注入，供测试构造各场景。"""
+    """逐项检测（§4.5）。locate/probe/version_probe/config/current_has 可注入。"""
     import os
 
     env = os.environ if env is None else env
     locate = locate or (lambda name: locate_tool(name, env=env))
     report = DoctorReport()
 
-    # ① Python 解释器 ≥3.10
+    # 解释器口径：先解析选定解释器（python 项与 funasr 项共用）
+    current_p = current or Path(sys.executable)
+    selected = resolve_selected_interpreter(env=env, home=home, current=current_p)
+
+    # ① Python 解释器 ≥3.10（当前与选定解释器双口径，CR-M3-04）
     vi = sys.version_info
+    py_ok = vi >= (3, 10)
+    sel_note = ""
+    if selected != current_p:
+        sel_vi = (version_probe or interpreter_version)(selected)
+        sel_note = (
+            f"；选定解释器 {selected}"
+            f"（{'.'.join(map(str, sel_vi)) if sel_vi else '版本未知'}）"
+        )
+        if py_ok and sel_vi is not None and sel_vi < (3, 10):
+            py_ok = False
+    if py_ok:
+        py_hint = ""
+    elif vi < (3, 10):
+        py_hint = "请使用 Python ≥ 3.10"
+    else:
+        py_hint = (
+            "选定解释器 Python < 3.10：请升级该解释器，或删除 "
+            f"{selected} 所在 venv 后重建（见 funasr 引导命令）"
+        )
     report.items.append(
         CheckItem(
             "python",
-            vi >= (3, 10),
-            f"{sys.executable}（{vi.major}.{vi.minor}.{vi.micro}）",
-            "" if vi >= (3, 10) else "请使用 Python ≥ 3.10",
+            py_ok,
+            f"{sys.executable}（{vi.major}.{vi.minor}.{vi.micro}）{sel_note}",
+            py_hint,
         )
     )
 
@@ -295,6 +335,7 @@ def doctor(
     current: Path | None = None,
     locate: LocateFn | None = None,
     probe: ProbeFn | None = None,
+    version_probe: VersionProbeFn | None = None,
     config: Config | None = None,
     current_has: bool | None = None,
     downloader: Downloader | None = None,
@@ -306,7 +347,7 @@ def doctor(
     env = os.environ if env is None else env
     report = check_environment(
         env=env, home=home, current=current, locate=locate, probe=probe,
-        config=config, current_has=current_has,
+        version_probe=version_probe, config=config, current_has=current_has,
     )
     on_event(render_report(report))
     if fix and report.missing:
@@ -333,7 +374,7 @@ def doctor(
         # 复检（funasr 不自动安装，可能仍缺失；LLM 可选不计入）
         report = check_environment(
             env=env, home=home, current=current, locate=locate, probe=probe,
-            config=config, current_has=current_has,
+            version_probe=version_probe, config=config, current_has=current_has,
         )
         on_event("—— 复检 ——")
         on_event(render_report(report))

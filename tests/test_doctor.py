@@ -141,6 +141,30 @@ class TestDoctorReport(unittest.TestCase):
         self.assertIn("[缺失] ffmpeg", out)
         self.assertIn("v2s doctor --fix", out)  # 修复建议
 
+    def test_python_selected_interpreter_version_checked(self):
+        """CR-M3-04：选定解释器版本过低 → python 项缺失、exit 2，并报告两个版本。"""
+        # 选定解释器（候选 venv）Python 3.9 → python 项缺失
+        code, out = self._doctor(
+            locate=lambda name: f"/fake/bin/{name}",
+            probe=lambda p: True,
+            version_probe=lambda p: (3, 9, 6),
+            config=Config(),
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("[缺失] python", out)
+        self.assertIn("3.9.6", out)
+        self.assertIn(str(self.venv_py), out)
+        # 选定解释器达标 → python 项 OK，detail 同时报告两个解释器
+        code, out = self._doctor(
+            locate=lambda name: f"/fake/bin/{name}",
+            probe=lambda p: True,
+            version_probe=lambda p: (3, 11, 9),
+            config=Config(),
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("[OK] python", out)
+        self.assertIn("3.11.9", out)
+
     def test_funasr_interpreter_semantics(self):
         # 正向：当前解释器无 funasr、候选 venv 有 → OK + 重启命令提示
         code, out = self._doctor(
@@ -295,6 +319,39 @@ class TestFixTools(unittest.TestCase):
         self.assertFalse((self.dest_bin / "ffmpeg.exe").exists())  # 失败不留产物
         self.assertEqual((self.dest_bin / "yt-dlp.exe").read_bytes(), b"original")  # 不覆盖
         self.assertEqual(list(self.dest_bin.glob("*.tmp")), [])  # 临时文件已清理
+
+    def test_posix_chmod_executable(self):
+        """CR-M3-02：POSIX 平台落盘前对暂存文件补 0o755 可执行位。
+
+        Windows 的 stat 无 exec 位，无法断言文件模式；用 recording fake
+        断言 chmod_fn 以 0o755 被调用，并验证无 .exe 后缀分支。
+        """
+        manifest = {
+            "macos-amd64": {
+                "yt-dlp": {
+                    "url": "https://fake.invalid/yt-dlp",
+                    "version": "2026.10.26",
+                    "sha256": hashlib.sha256(self.raw_bytes).hexdigest(),
+                    "size": len(self.raw_bytes),
+                },
+            }
+        }
+        chmod_calls: list[tuple[str, int]] = []
+        fixed = fix_tools(
+            ["yt-dlp"],
+            dest_bin=self.dest_bin,
+            platform="macos-amd64",
+            manifest=manifest,
+            downloader=self._fake_downloader(
+                {"https://fake.invalid/yt-dlp": self.raw_bytes}
+            ),
+            chmod_fn=lambda p, mode: chmod_calls.append((str(p), mode)),
+            on_event=lambda msg: None,
+        )
+        self.assertEqual(fixed, ["yt-dlp"])
+        target = self.dest_bin / "yt-dlp"  # POSIX 无 .exe 后缀
+        self.assertTrue(target.is_file())
+        self.assertEqual(chmod_calls, [(str(target) + ".tmp", 0o755)])
 
     def test_idempotent_skip_existing(self):
         payloads = {

@@ -8,6 +8,8 @@ VIDEOSUMMARY_YTDLP，空串视为未设置）→ PATH → ~/.cache/videosummary/
 package data），按平台给出 {url, version, sha256, size, archive_member?}；
 下载到临时文件 → 校验 sha256/size → 提取目标二进制 → os.replace 落盘；
 失败清理临时文件、不覆盖已有可用工具；幂等（已存在目标跳过）。
+注意：幂等跳过只看「目标文件存在」，不校验其可用性/版本/校验和；
+若缓存中的工具损坏，请手动删除对应文件后重跑 v2s doctor --fix。
 """
 
 from __future__ import annotations
@@ -197,17 +199,21 @@ def fix_tools(
     platform: str | None = None,
     manifest: dict | None = None,
     downloader: Downloader | None = None,
+    chmod_fn: Callable[[Path, int], None] | None = None,
     on_event: Callable[[str], None] = print,
 ) -> list[str]:
     """下载并安装缺失工具到 dest_bin，返回成功安装的工具名列表。
 
     契约（§4.5）：临时文件 + sha256/size 校验 + os.replace；失败清理、不覆盖
     已有可用工具、幂等（目标已存在跳过）；同 url 制品一次下载多处提取。
+    POSIX 平台落盘前补可执行位 0o755（write_bytes 不带 exec 位）；
+    chmod_fn 可注入（Windows stat 无 exec 位，测试用 recording fake 断言）。
     任一工具失败抛 ToolFixError（已成功安装的保留）。
     """
     platform = platform or platform_key()
     manifest = load_manifest() if manifest is None else manifest
     downloader = downloader or default_downloader
+    chmod_fn = chmod_fn or os.chmod
     dest_bin.mkdir(parents=True, exist_ok=True)
 
     suffix = ".exe" if platform.startswith("windows") else ""
@@ -239,6 +245,8 @@ def fix_tools(
                 target = dest_bin / f"{tool}{suffix}"
                 staged = target.with_name(target.name + ".tmp")
                 staged.write_bytes(data)
+                if not platform.startswith("windows"):
+                    chmod_fn(staged, 0o755)  # POSIX：落盘需可执行位
                 os.replace(staged, target)  # 原子落盘
                 staged = None
                 fixed.append(tool)

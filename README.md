@@ -19,6 +19,8 @@ v2s doctor --fix    # 自动下载修复缺失的 ffmpeg/ffprobe/yt-dlp
 
 工具检测顺序：`VIDEOSUMMARY_FFMPEG` / `VIDEOSUMMARY_FFPROBE` / `VIDEOSUMMARY_YTDLP` 环境变量 → `PATH` → `~/.cache/videosummary/bin` → 旧 skill 缓存。`--fix` 按随包制品清单（URL/版本/sha256/size）下载校验后原子落盘，失败不留半写产物、不覆盖已有工具。
 
+注意：`--fix` 的幂等跳过只看「目标文件已存在」，不校验其可用性/版本/校验和；若缓存中的工具损坏，请手动删除对应文件后重跑 `v2s doctor --fix`。
+
 funasr/torch 体积大（约 2GB）不自动安装：缺失时给出 venv 引导命令；当前解释器缺 funasr 而候选 venv 具备时，`run`/`resume` 会 fail fast 并打印可直接执行的重启命令。
 
 `run`/`resume` 启动时按**本次实际执行的阶段集**做轻量自检：纯补摘要/全缓存复用不检查 ffmpeg 与 funasr；缺所需工具时 fail fast（退出码 `2`），不创建/改动任何任务产物。
