@@ -6,6 +6,7 @@
 - SSE 在 runner 层（subscribe/publish）与 HTTP 层（终态任务流）分别验证。
 """
 
+import json
 import re
 import threading
 import time
@@ -20,12 +21,33 @@ try:
     from videosummary.config import Config, LLMConfig
     from videosummary.models import JobStage
     from videosummary.storage.jobs import Job
+    from videosummary.summarize.openai_compat import OpenAICompatSummarizer, _hash_text
     from videosummary.web.app import JOB_ID_RE, create_app, validate_loopback_host
     from videosummary.web.runner import JobRunner
+
+    _TEST_CFG = Config(llm=LLMConfig(base_url="https://x.invalid", api_key="k", model="m"))
 except ImportError:  # 托管 Python 无 fastapi 时 Web 用例跳过（包依赖见 pyproject）
     TestClient = None
 
 VALID_URL = "https://example.com/video"
+
+#: 过 validate_sections 的六段式摘要（与 tests/test_doctor.py 同一份）
+SIX_SECTION_MD = "## 概览\n有。\n\n## 要点\n- 有\n\n## 脉络\n[00:00:01] 有。\n\n## 细节\n有。\n\n## 观点\n无\n\n## 行动\n无\n"
+
+
+def _write_valid_summary(d: Path, cfg: "Config") -> None:
+    """写出「有效摘要」全套产物（CR-M4-01 后 no-op 的前提）：transcript.json
+    （空 segments）+ 六段 summary.md + 与当前配置签名一致的 summary/summary_key.json。"""
+    (d / "transcript.json").write_text(
+        json.dumps({"metadata": {}, "segments": [], "text": "x"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (d / "summary.md").write_text(SIX_SECTION_MD, encoding="utf-8")
+    (d / "summary").mkdir(exist_ok=True)
+    key = OpenAICompatSummarizer(cfg.llm).summary_key(_hash_text(json.dumps([], ensure_ascii=False)))
+    (d / "summary" / "summary_key.json").write_text(
+        json.dumps(key, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
 
 
 def _fake_pipeline(gate: threading.Event | None = None, fail: bool = False, started: list | None = None):
@@ -72,7 +94,7 @@ class TestWebApi(unittest.TestCase):
         self._runners.append(runner)
         app = create_app(
             runner=runner, jobs_root=self.root,
-            config=config or Config(llm=LLMConfig(base_url="https://x.invalid", api_key="k", model="m")),
+            config=config or _TEST_CFG,
             id_fn=id_fn,
         )
         return TestClient(app), runner
@@ -119,6 +141,29 @@ class TestWebApi(unittest.TestCase):
         resp = client2.post("/api/jobs", json={"source": VALID_URL})
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(resp.json()["id"], "20990101-000000-abcd")
+
+    def test_create_job_param_validation(self):
+        """CR-M4-03：POST /api/jobs 参数类型/范围校验，非法 → 422（FastAPI 校验标准码）。"""
+        client, _ = self._app()
+        bad_bodies = [
+            {"source": VALID_URL, "chunk_seconds": "abc"},   # 类型错误
+            {"source": VALID_URL, "chunk_seconds": -5},      # 范围错误（须 > 0）
+            {"source": VALID_URL, "overlap_seconds": -1},    # 范围错误（须 >= 0）
+            {"source": VALID_URL, "summarize": "false"},     # StrictBool 拒绝字符串
+            {"source": VALID_URL, "hotwords": "关键词"},      # list[str] 拒绝裸字符串
+        ]
+        for body in bad_bodies:
+            self.assertEqual(client.post("/api/jobs", json=body).status_code, 422, body)
+        # 合法参数 → 201，且随任务持久化（§4.1.1）
+        resp = client.post(
+            "/api/jobs",
+            json={"source": VALID_URL, "chunk_seconds": 600, "overlap_seconds": 2, "summarize": False},
+        )
+        self.assertEqual(resp.status_code, 201)
+        params = resp.json()["params"]
+        self.assertEqual(params["chunk_seconds"], 600)
+        self.assertEqual(params["overlap_seconds"], 2)
+        self.assertEqual(params["summarize"], False)
 
     # ---- A-2：端到端（fake pipeline）----
 
@@ -212,12 +257,12 @@ class TestWebApi(unittest.TestCase):
         stale = "20990103-000000-0a0a"
         job = Job.create(self.root / stale, VALID_URL, {"summarize": True})
         job.set_stage(JobStage.TRANSCRIBING)
-        # 预置 done 任务（产物齐全）
+        # 预置 done 任务（产物齐全且摘要有效——CR-M4-01 后 no-op 需过六段/key 校验）
         done_id = "20990103-000000-0b0b"
         d = self.root / done_id
         Job.create(d, VALID_URL, {"summarize": True})
         (d / "transcript.txt").write_text("x", encoding="utf-8")
-        (d / "summary.md").write_text("## 概览\n有\n", encoding="utf-8")
+        _write_valid_summary(d, _TEST_CFG)
         Job.load_existing(d).set_stage(JobStage.DONE)
 
         client, _ = self._app()  # create_app 触发重启扫描
@@ -250,6 +295,28 @@ class TestWebApi(unittest.TestCase):
         self._wait_stage(client, missing, {"done"})
         self.assertTrue((d / "summary.md").is_file())
 
+    def test_resume_done_invalid_summary_requeues(self):
+        """CR-M4-01：done + summary.md 存在但失效（六段/key 不符）→ 重新入队补摘要，非 no-op。"""
+        job_id = "20990105-000000-0d0d"
+        d = self.root / job_id
+        Job.create(d, VALID_URL, {"summarize": True})
+        (d / "transcript.txt").write_text("x", encoding="utf-8")
+        (d / "transcript.json").write_text(
+            json.dumps({"metadata": {}, "segments": [], "text": "x"}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        (d / "summary.md").write_text("not a valid summary", encoding="utf-8")  # 存在但失效
+        Job.load_existing(d).set_stage(JobStage.DONE)
+
+        client, _ = self._app()
+        resp = client.post(f"/api/jobs/{job_id}/resume")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "queued")  # 不是 no-op
+        self._wait_stage(client, job_id, {"done"})
+        self.assertEqual(  # fake pipeline 重建，垃圾内容被覆写
+            (d / "summary.md").read_text(encoding="utf-8"), "## 概览\n有\n"
+        )
+
     # ---- A-6：失败路径 ----
 
     def test_failure_path(self):
@@ -274,6 +341,7 @@ class TestWebApi(unittest.TestCase):
         self.assertIn("EventSource", html)
         self.assertIn(".close()", html)  # DR-M4-02：终态后关闭流
         self.assertNotIn(".innerHTML", html)  # DR-M4-07：无 innerHTML 拼接
+        self.assertIn("artifacts.summary", html)  # CR-M4-02：done 缺摘要时的「补摘要」入口
 
     # ---- A-8：api_key 零泄漏 ----
 

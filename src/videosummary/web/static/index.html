@@ -112,7 +112,20 @@ function showState(data) {
   setText(statusEl, label);
   setText(errorEl, data.error || "");
   const terminal = data.stage === "done" || data.stage === "failed";
-  document.getElementById("resume-btn").hidden = !(data.stage === "failed");
+  const resumeBtn = document.getElementById("resume-btn");
+  resumeBtn.hidden = !(data.stage === "failed");
+  setText(resumeBtn, "重试 / 续跑");
+  // done 但摘要未就绪时提供「补摘要」入口（与 POST resume 的补摘要语义一致）
+  if (data.stage === "done" && currentId) {
+    fetch("/api/jobs/" + encodeURIComponent(currentId))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((detail) => {
+        if (detail && detail.artifacts && !detail.artifacts.summary) {
+          resumeBtn.hidden = false;
+          setText(resumeBtn, "补摘要");
+        }
+      });
+  }
   document.getElementById("transcript-btn").hidden = !terminal;
   document.getElementById("summary-btn").hidden = !terminal;
 }

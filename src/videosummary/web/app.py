@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import queue
 import re
 import secrets
@@ -24,11 +25,23 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
+from pydantic import BaseModel, Field, StrictBool
 
 from ..config import Config, load_config
 from ..models import JobStage
 from ..storage.jobs import PARAM_KEYS, Job
 from .runner import JobRunner, format_sse
+
+
+class JobCreateIn(BaseModel):
+    """POST /api/jobs 请求体（CR-M4-03：类型/范围校验，非法 → 422）。"""
+
+    source: str
+    chunk_seconds: int | None = Field(default=None, gt=0)
+    overlap_seconds: int | None = Field(default=None, ge=0)
+    language: str | None = None
+    hotwords: list[str] | None = None
+    summarize: StrictBool | None = None
 
 #: job_id 规格（§4.6）：<yyyymmdd-hhmmss>-<随机4位小写字母数字>（DR-M4-06）
 JOB_ID_RE = re.compile(r"^\d{8}-\d{6}-[a-z0-9]{4}$")
@@ -61,6 +74,25 @@ def validate_loopback_host(host: str) -> None:
 def default_id_fn() -> str:
     suffix = "".join(secrets.choice(_ID_ALPHABET) for _ in range(4))
     return datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + suffix
+
+
+def summary_valid_for_resume(d: Path, cfg: Config) -> bool:
+    """done 任务的 summary.md 有效性（CR-M4-01）：存在 + 六段完整 + summary_key 一致。
+
+    复用 M2 的 OpenAICompatSummarizer.summary_valid 判定；transcript.json 缺失/
+    损坏等无法校验的情形一律视为失效（交由 pipeline 重建裁决）。
+    """
+    from ..models import Segment
+    from ..summarize.openai_compat import OpenAICompatSummarizer
+
+    if not (d / "summary.md").is_file():
+        return False
+    try:
+        transcript = json.loads((d / "transcript.json").read_text(encoding="utf-8"))
+        segments = [Segment(**s) for s in transcript.get("segments", [])]
+        return bool(OpenAICompatSummarizer(cfg.llm).summary_valid(d, segments))
+    except Exception:
+        return False
 
 
 def recover_interrupted(jobs_root: Path) -> list[str]:
@@ -148,12 +180,15 @@ def create_app(
         return items
 
     @app.post("/api/jobs", status_code=201)
-    def create_job(body: dict[str, Any]) -> dict[str, Any]:
-        source = str(body.get("source") or "").strip()
+    def create_job(body: JobCreateIn) -> dict[str, Any]:
+        source = body.source.strip()
         # DR-M4-05：Web 面 URL-only；本地文件请用 CLI v2s run
         if not re.match(r"^https?://", source):
             raise HTTPException(400, "source 仅接受 http/https URL；本地文件请使用 CLI：v2s run <文件> -o <目录>")
-        params = {k: body[k] for k in PARAM_KEYS if k in body and body[k] is not None}
+        params = {
+            k: v for k, v in body.model_dump(exclude={"source"}).items()
+            if k in PARAM_KEYS and v is not None
+        }
         params.setdefault("summarize", True)
         for _ in range(10):  # job_id 冲突自动重试
             job_id = id_fn()
@@ -188,10 +223,10 @@ def create_app(
             raise HTTPException(409, "任务正在队列或运行中")
         if stage == "done":
             summarize = params.get("summarize", True)
-            summary_md = d / "summary.md"
-            if not summarize or summary_md.is_file():
+            # CR-M4-01：不仅看存在性——存在但失效（六段/ summary_key 不符）同样可补
+            if not summarize or summary_valid_for_resume(d, cfg):
                 return {"status": "no-op", "detail": "任务已完成，产物齐全"}
-            # DR-M4-03/09：done + summarize=true + 缺 summary → 补摘要；LLM 未配置明确拒绝
+            # DR-M4-03/09：done + summarize=true + summary 缺失/失效 → 补摘要；LLM 未配置明确拒绝
             if not cfg.llm.configured:
                 raise HTTPException(409, "未配置 LLM，无法补摘要（请在 ~/.videosummary/config.toml 配置后重试）")
         if not runner.enqueue(job_id):
