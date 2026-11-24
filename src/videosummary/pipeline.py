@@ -319,6 +319,9 @@ def run_pipeline(
         # ④ 识别：FunASR 本地三模型流水线，逐块缓存（签名一致才复用）
         if dirty or not assessment.asr_ok:
             job.set_stage(JobStage.TRANSCRIBING, progress=0.0)
+            # AR-M4-01 附带修复：进入转写即发事件（此前仅完成时发，
+            # SSE 详情区会从 segmenting 直跳 summarizing，与阶段不一致）
+            on_event(JobStage.TRANSCRIBING, f"转写中，共 {len(plans)} 块…")
         chunks = list(zip(plans, chunk_paths))
         results = asr_backend.transcribe(
             chunks, output / "asr", language=language, hotwords=hotwords

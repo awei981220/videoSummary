@@ -1,0 +1,15 @@
+event: snapshot
+data: {"job_id": "20261124-184530-ya79", "stage": "transcribing", "progress": 0.0, "detail": "", "error": null}
+
+event: progress
+data: {"job_id": "20261124-184530-ya79", "stage": "transcribing", "progress": 0.0, "detail": "识别完成，共 381 句", "error": null}
+
+event: stage
+data: {"job_id": "20261124-184530-ya79", "stage": "summarizing", "progress": null, "detail": "map-reduce 摘要中…", "error": null}
+
+event: stage
+data: {"job_id": "20261124-184530-ya79", "stage": "summarizing", "progress": null, "detail": "摘要完成：summary.md", "error": null}
+
+event: done
+data: {"job_id": "20261124-184530-ya79", "stage": "done", "progress": 1.0, "detail": "完成", "error": null}
+
