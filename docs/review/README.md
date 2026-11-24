@@ -19,11 +19,11 @@
 |---|---|---|---|---|
 | M4 Gate D 设计/需求 | M4-R2 / 3 | **通过（带 2 个 Minor 条件）** | DR-M4-08/09 进 Gate C | [`M4-R2-design-review.md`](records/M4-R2-design-review.md) |
 | M4 Gate C 代码合规 | M4-C2 / 3 | **通过（带 1 个 Minor 条件）** | CR-M4-04 留 Gate A | [`M4-C2-code-review.md`](records/M4-C2-code-review.md) |
-| M4 Gate A 验收 | 未启动 | — | 真实浏览器/服务未执行 | — |
+| M4 Gate A 验收 | M4-A1 / 3 | **不通过** | Major 2（AR-M4-01/02 浏览器进度/结果证据） | [`M4-A1-acceptance-review.md`](records/M4-A1-acceptance-review.md) |
 
-基线：[`M4-C2-baseline.md`](records/M4-C2-baseline.md)。M3 已完成；M4 设计 v1.12、代码通过 Gate C。
+基线：[`M4-A1-baseline.md`](records/M4-A1-baseline.md)。M3 已完成；M4 代码通过 C2，Gate A 证据待补。
 
-**M4 下一动作**：执行 Gate A：`v2s serve` + 浏览器提交 B 站短视频 URL，验证 SSE/终态无重复重连、done 缺摘要/失效 summary 的“补摘要”入口；修/验 CR-M4-04；证据归档 `evidence/m4/`。
+**M4 下一动作**：补采浏览器进度/结果证据（01/02 需显示任务/阶段，03/04 需显示逐字稿/摘要正文），并提供 SSE/Network 或完整轮询日志、netstat/console 输出；归档后进入 **M4-A2**。不重开设计/代码门。
 
 ## M3 状态（2026-11-24，已收口）
 
