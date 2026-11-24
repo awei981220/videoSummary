@@ -115,12 +115,14 @@ function showState(data) {
   const resumeBtn = document.getElementById("resume-btn");
   resumeBtn.hidden = !(data.stage === "failed");
   setText(resumeBtn, "重试 / 续跑");
-  // done 但摘要未就绪时提供「补摘要」入口（与 POST resume 的补摘要语义一致）
+  // done 但摘要缺失/失效时提供「补摘要」入口（CR-M4-04：用 summary_valid 有效性而非文件存在性；
+  // summarize=false 的任务 resume 为 no-op，不显示入口）
   if (data.stage === "done" && currentId) {
     fetch("/api/jobs/" + encodeURIComponent(currentId))
       .then((r) => (r.ok ? r.json() : null))
       .then((detail) => {
-        if (detail && detail.artifacts && !detail.artifacts.summary) {
+        const summarizeOff = detail && detail.params && detail.params.summarize === false;
+        if (detail && detail.artifacts && detail.artifacts.summary_valid === false && !summarizeOff) {
           resumeBtn.hidden = false;
           setText(resumeBtn, "补摘要");
         }

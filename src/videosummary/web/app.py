@@ -210,6 +210,8 @@ def create_app(
         data["artifacts"] = {
             "transcript": (d / "transcript.txt").is_file(),
             "summary": (d / "summary.md").is_file(),
+            # CR-M4-04：有效性判定（存在 + 六段 + summary_key），供 UI「补摘要」入口使用
+            "summary_valid": summary_valid_for_resume(d, cfg),
         }
         return data
 

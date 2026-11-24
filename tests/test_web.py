@@ -172,7 +172,11 @@ class TestWebApi(unittest.TestCase):
         job_id = client.post("/api/jobs", json={"source": VALID_URL}).json()["id"]
         self._wait_stage(client, job_id, {"done"})
         detail = client.get(f"/api/jobs/{job_id}").json()
-        self.assertEqual(detail["artifacts"], {"transcript": True, "summary": True})
+        # fake pipeline 的摘要不过六段/key 校验，summary_valid 如实为 False（CR-M4-04）
+        self.assertEqual(
+            detail["artifacts"],
+            {"transcript": True, "summary": True, "summary_valid": False},
+        )
         self.assertEqual(client.get(f"/api/jobs/{job_id}/transcript").text, "逐字稿内容")
         self.assertIn("## 概览", client.get(f"/api/jobs/{job_id}/summary").text)
         # 未就绪 404：summarize=false 的任务无 summary.md
@@ -276,6 +280,9 @@ class TestWebApi(unittest.TestCase):
         resp = client.post(f"/api/jobs/{done_id}/resume")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["status"], "no-op")
+        # CR-M4-04：有效摘要 → summary_valid=True
+        detail = client.get(f"/api/jobs/{done_id}").json()
+        self.assertTrue(detail["artifacts"]["summary_valid"])
 
     def test_resume_done_missing_summary(self):
         """DR-M4-03/09：done + summarize=true + 缺 summary.md 的补摘要语义。"""
@@ -309,6 +316,10 @@ class TestWebApi(unittest.TestCase):
         Job.load_existing(d).set_stage(JobStage.DONE)
 
         client, _ = self._app()
+        # CR-M4-04：API 详情区分「存在」与「有效」——summary=True 但 summary_valid=False
+        detail = client.get(f"/api/jobs/{job_id}").json()
+        self.assertTrue(detail["artifacts"]["summary"])
+        self.assertFalse(detail["artifacts"]["summary_valid"])
         resp = client.post(f"/api/jobs/{job_id}/resume")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["status"], "queued")  # 不是 no-op
@@ -341,7 +352,7 @@ class TestWebApi(unittest.TestCase):
         self.assertIn("EventSource", html)
         self.assertIn(".close()", html)  # DR-M4-02：终态后关闭流
         self.assertNotIn(".innerHTML", html)  # DR-M4-07：无 innerHTML 拼接
-        self.assertIn("artifacts.summary", html)  # CR-M4-02：done 缺摘要时的「补摘要」入口
+        self.assertIn("artifacts.summary_valid", html)  # CR-M4-02/04：done 缺摘要/失效摘要的「补摘要」入口（有效性判定）
 
     # ---- A-8：api_key 零泄漏 ----
 
