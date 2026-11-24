@@ -13,17 +13,19 @@
 
 基线：[`R3-baseline.md`](records/R3-baseline.md)（38 个文件 SHA-256）；验收基线 [`R2-acceptance-baseline.md`](records/R2-acceptance-baseline.md)。AC-01 证据：[`records/evidence/m1/`](records/evidence/m1/)。
 
-## M3 状态（2026-11-24）
+## M3 状态（2026-11-24，已收口）
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
 | M3 Gate D 设计/需求 | M3-R3 / 3 | **通过** | 无 | [`M3-R3-design-review.md`](records/M3-R3-design-review.md) |
-| M3 Gate C 代码合规 | M3-C2 / 3 | **通过** | 0 Blocker/Major；2 条 Gate A 实测条件 | [`M3-C2-code-review.md`](records/M3-C2-code-review.md) |
-| M3 Gate A 验收 | 未启动 | — | 真实 `--fix`/`v2s run` 未执行 | — |
+| M3 Gate C 代码合规 | M3-C2 / 3 | **通过** | 0 Blocker/Major | [`M3-C2-code-review.md`](records/M3-C2-code-review.md) |
+| M3 Gate A 验收 | M3-A1 / 3 | **通过（Windows 范围）** | 0 Blocker/Major；2 Advisory | [`M3-A1-acceptance-review.md`](records/M3-A1-acceptance-review.md) |
 
-基线：[`M3-C2-baseline.md`](records/M3-C2-baseline.md)。M2 已完成；M3 设计 v1.10、代码通过 Gate C。
+基线：[`M3-A1-baseline.md`](records/M3-A1-baseline.md)。**M3 已完成并收口**（设计 v1.10 / 代码 `f7feafa` / 证据 `e527761`）。
 
-**M3 下一动作**：执行 Gate A 两场景：① 干净 venv + 保留工具 + 纯 resume；② Windows 清缓存 → `doctor --fix` 真实下载 → 选定解释器 `v2s run` 端到端；mac 可用时补 `S_IXUSR` 实测。证据归档 `evidence/m3/`。
+2 条 Advisory 留 M4/发布前：macOS `S_IXUSR` + 真实 `--fix` 实测；真实短视频补充场景②的内容路径。
+
+**下一里程碑**：M4（`v2s serve` + SSE + 无构建 Web 页）。
 
 ## M2 状态（2026-11-23）
 
