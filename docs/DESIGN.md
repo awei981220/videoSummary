@@ -1,6 +1,6 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 版本：1.10 ｜ 状态：M3-R2 修订（落实 DR-M3-08~10，待 Gate D R3 复审） ｜ 2026-11-23
+> 版本：1.11 ｜ 状态：M4 设计增量（Web 服务：REST + SSE + JobRunner，待 Gate D R1 评审） ｜ 2026-11-24
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
 > v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
 > v1.1 基线：`sha256:b416515c052811f10628f7af5d8c9f71502b30b30734a8c8f952f7e2c1ca71a1`
@@ -12,10 +12,24 @@
 > v1.7 基线：`sha256:161e3918f565e1b5c9cf7957dad0bd43776e9d70b41172d1623cb7533af80218`
 > v1.8 基线：`sha256:46d0a008ab5ee14b81a8ee12aaccb93ce8a79984b12c201e75e34ab9daf23292`
 > v1.9 基线：`sha256:4f298ed93c08ea467450e72758d55c72e9128b553f9255acace5cc356c311d0d`
+> v1.10 基线：`sha256:b0b1aa3f3176fb0a6716c1892a9d299539eaf0ad22c72053c1a03a346e42ef95`
 
 ## 0. 变更说明（依 R-13）
 
-### 0.1 v1.9 → v1.10 变更清单（M3-R2 评审修订）
+### 0.1 v1.10 → v1.11 变更清单（M4 设计增量）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §2 | 决策表新增 M4 行：服务形态（FastAPI + SSE + 单 Worker）、jobs 根与重启恢复语义、无构建静态页、仅回环监听 | M4 增量 / D-16 |
+| 2 | §4.1 | Web 任务模型补交叉引用：重启恢复语义指向 §4.6 | M4 增量 |
+| 3 | §4.5 | 命令清单新增 `v2s serve`（M4 落地） | M4 增量 |
+| 4 | §4.6（新增） | Web 服务契约：serve 命令、jobs 根与 job_id、REST API、SSE 事件契约、JobRunner 单 Worker、重启恢复、静态页、注入缝 | M4 增量 / D-16 |
+| 5 | §5 | 结构树新增 `web/`（FastAPI 应用 + JobRunner + 静态页 package data） | M4 增量 |
+| 6 | §6.4 | M4 验收单重写为 A（自动化：API/SSE/串行/重启恢复/失败路径，注入 fake pipeline）+ B（人工：真实 serve + 浏览器提交 URL） | M4 增量 / D-16 |
+
+影响分析：新增 M4 的 Web 服务契约；不改变 M1–M3 已验收行为（CLI/内核/环境契约不变，`run_pipeline` 作为唯一内核被服务层复用）；受影响代码模块为新增 `web/` 包、`cli.py`（serve 命令）、`pyproject.toml`（fastapi/uvicorn 依赖与静态页 package data）；D-16 落地，其余 D-xx 不变。
+
+### 0.2 v1.9 → v1.10 变更清单（M3-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -26,7 +40,7 @@
 
 影响分析：仅澄清 M3 验收场景的解释器口径与 doctor 退出码语义，沿用 DR-M3-03 已定的「fail fast + 重启命令、不跨解释器转发」契约，无需求方向变化；受影响代码模块不变（doctor 报告文案细化）；M1/M2 已验收行为不变。
 
-### 0.2 v1.8 → v1.9 变更清单（M3-R1 评审修订）
+### 0.3 v1.8 → v1.9 变更清单（M3-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -39,7 +53,7 @@
 
 影响分析：仅收紧 M3 契约与验收可执行性，无需求方向变化；D-15/D-17 语义收紧；受影响代码模块增加 `deps.py`（下载器/解释器探测）、`cli.py`（doctor）；M1/M2 已验收行为不变。
 
-### 0.3 v1.7 → v1.8 变更清单（M3 设计增量）
+### 0.4 v1.7 → v1.8 变更清单（M3 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -51,7 +65,7 @@
 
 影响分析：新增 M3 的 CLI 与打包契约，并落实 M2 留项（AR-M2-01、CR-M2-01 打包侧）；不改变 M1/M2 已验收的运行时行为；受影响代码模块 `cli.py`（doctor 命令）、`deps.py`（检测/自愈）、`summarize/openai_compat.py`（模板解析顺序）、`pyproject.toml`（package data）、`prompts/`（迁移）；D-12（结构）、D-17（环境契约）语义扩展，其余 D-xx 不变。
 
-### 0.4 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
+### 0.5 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -59,7 +73,7 @@
 
 影响分析：仅措辞澄清，与 v1.4 以来的 partial 复用契约一致；代码按此实现（`shutdown(wait=True, cancel_futures=True)`）。其余 4 个 Gate C 条件（CR-M2-01/03/04/05）为实现层修补，无设计语义变化。
 
-### 0.5 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
+### 0.6 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -68,7 +82,7 @@
 
 影响分析：仅明确验收 fixture 的构造入口与第 3 条的 fixture 映射，无任何契约变化；M2 Gate D 结论（v1.5 APPROVED）不受影响。
 
-### 0.6 v1.4 → v1.5 变更清单（M2-R2 评审修订）
+### 0.7 v1.4 → v1.5 变更清单（M2-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -79,7 +93,7 @@
 
 影响分析：仅修补 M2 验收可执行性与缓存键口径，无需求方向变化；D-11/D-14 语义不变（验收方式收紧）；受影响代码模块同 v1.4 清单，另含 `tests/` 新增 M2 fixture 生成器；M1 已验收行为不变。
 
-### 0.7 v1.3 → v1.4 变更清单（M2-R1 评审修订）
+### 0.8 v1.3 → v1.4 变更清单（M2-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -92,7 +106,7 @@
 
 影响分析：仅收紧 M2 摘要链路契约，无需求方向变化；D-03/D-11/D-14 语义收紧，其余 D-xx 不变；受影响代码模块同 v1.3 清单，另含 `pipeline.py` 的 `summarizer` 注入参数与 CLI 的 `--no-summary` 优先级落实；M1 已验收行为不变。
 
-### 0.8 v1.2 → v1.3 变更清单（M2 设计增量）
+### 0.9 v1.2 → v1.3 变更清单（M2 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -105,7 +119,7 @@
 
 影响分析：仅新增 M2 摘要链路契约，不改变 M1 已验收的五阶段内核与续跑语义；受影响代码模块 `summarize/base.py`（新增 Protocol）、`summarize/openai_compat.py`（实现）、`pipeline.py`（summarize 阶段编排与补摘要入口）、`config.py`（`[llm]` 表与环境变量）、`prompts/`（新增模板）、`storage/jobs.py`（不改动，params 沿用 `summarize` 字段）；D-11（六段式）、D-14（M2 验收单）语义收紧为可自动化判定，其余 D-xx 不变。M1 已验收产物不受影响（v1.2 行为全部保留）。
 
-### 0.9 v1.1 → v1.2 变更清单
+### 0.10 v1.1 → v1.2 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -114,7 +128,7 @@
 
 影响分析：仅澄清 §4.1.1 的规则优先级与字段口径，不改变 R1 已确认的续跑目标；受影响代码模块 `segment/fixed_overlap.py`（sidecar 字段与校验）、`asr/funasr_local.py`（缓存键纳入块内容哈希）、`audio/ffmpeg.py`（内容哈希工具）；无 D-xx 语义变化。
 
-### 0.10 v1.0 → v1.1 变更清单
+### 0.11 v1.0 → v1.1 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -129,7 +143,7 @@
 | 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
 | 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
 
-### 0.11 v1.0 → v1.1 影响分析
+### 0.12 v1.0 → v1.1 影响分析
 
 - **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
 - **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
@@ -154,6 +168,7 @@
 | M1 摘要行为（v1.1） | **M1 一律跳过摘要并明确提示**（无论 LLM 是否配置），摘要实现属 M2 |
 | M2 摘要行为（v1.4，DR-M2-01） | **配置 LLM 且未 `--no-summary` 即执行摘要**（`params.summarize=false` 优先级最高，覆盖“配置即摘要”）；未配置则跳过并明确提示（stage 仍 `done`）；`done + summarize=true + 缺 summary.md` 的任务 `resume` 自动补摘要；`summarize=false` 的任务 `resume` 为 no-op（要补摘要须用 `run` 同源重跑并开启摘要，按 §4.1.1 规则 3 更新 params） |
 | M3 CLI/打包（v1.8） | **CLI 三个命令：`run` / `resume` / `doctor`**（`serve` 留 M4）；**prompts 模板随包安装**（`src/videosummary/prompts/` 登记 package data），安装后 `v2s` 入口开箱可用（AR-M2-01 / CR-M2-01 留项落地） |
+| M4 服务（v1.11） | **FastAPI + uvicorn 为 pip 硬依赖；REST + SSE（快照回放 + 阶段/进度/终态事件）；JobRunner 单 Worker FIFO 串行（ASR 吃满 CPU）；jobs 根 `~/.videosummary/jobs/`，job_id = 时间戳 + 随机 4 位；重启扫描恢复（非终态 → failed 可 resume，不自动重跑）；无构建单文件静态页；默认仅回环监听、无认证**（多用户/多并发属 §3 Non-goals） |
 
 ## 3. Non-goals（v0.1 明确不做）
 
@@ -183,7 +198,7 @@ Web 多用户、GPU 加速、说话人分离、字幕导出（SRT/VTT）、翻�
 **任务目录契约（v1.1，DR-04）**：设计上的一切 `jobs/<job_id>/` 均指“任务目录”——一个包含 `job.json` 的目录。
 
 - **CLI**：`-o/--output` 指向**任务目录本身**；`job_id` = 目录名。CLI 不扫描任何 jobs 根。
-- **Web 服务（M4）**：使用固定 jobs 根（默认 `~/.videosummary/jobs/`，配置文件可改），每个任务为 `<jobs根>/<job_id>/`；`job_id` = `<yyyymmdd-hhmmss>-<随机4位>`。服务重启后扫描 jobs 根恢复任务。
+- **Web 服务（M4）**：使用固定 jobs 根（默认 `~/.videosummary/jobs/`，配置文件可改），每个任务为 `<jobs根>/<job_id>/`；`job_id` = `<yyyymmdd-hhmmss>-<随机4位>`。服务重启后扫描 jobs 根恢复任务（恢复语义见 §4.6）。
 - CLI 任务目录与服务任务目录布局完全一致，只是父目录来源不同；同一内核不区分两种来源。
 
 ```text
@@ -301,7 +316,7 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 
 ### 4.5 CLI 契约（v1.8 新增，v1.9/v1.10 修订，M3）
 
-**命令清单**：`v2s run` / `v2s resume`（已有，语义见 §4.1.1）+ `v2s doctor`（M3 新增）；`v2s serve` 属 M4。
+**命令清单**：`v2s run` / `v2s resume`（已有，语义见 §4.1.1）+ `v2s doctor`（M3 新增）+ `v2s serve`（M4 新增，契约见 §4.6）。
 
 **`v2s doctor [--fix]`——环境自检（落实 §7.1 环境契约）**：
 
@@ -320,6 +335,33 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 
 **退出码约定（v1.8）**：`0` 成功；`1` 一般运行错误（任务 `failed`）；`2` 环境缺失（未创建/未改动任务）。
 
+### 4.6 Web 服务契约（v1.11 新增，M4）
+
+**命令**：`v2s serve [--host 127.0.0.1] [--port 8321] [--jobs-root <目录>]`。默认仅监听回环地址；无认证（本地单机工具，多用户属 §3 Non-goals）。`fastapi` + `uvicorn` 为 pip 硬依赖（体量小、随包安装；区别于 funasr/torch 的 venv 引导安装），doctor 检测项不变。启动失败（端口占用等）退出码 `1`。
+
+**任务模型**：jobs 根默认 `~/.videosummary/jobs/`（`--jobs-root` 优先）；POST 创建任务时生成 `job_id = <yyyymmdd-hhmmss>-<随机4位小写字母数字>`，冲突自动重试；任务目录布局与 CLI 完全一致（§4.1）。服务层与 CLI 复用同一 `run_pipeline` 内核：续跑语义遵循 §4.1.1；启动自检沿用 DR-M3-04 阶段集口径——环境缺失时任务进入 `failed` 并在 error 写明缺失项，不崩服务进程。
+
+**REST API**（请求/响应均为 JSON；错误以 `{"detail": ...}` + 4xx/409 返回）：
+
+| 方法 / 路径 | 语义 |
+|---|---|
+| `GET /` | 静态页（package data `web/static/index.html`，无构建，原生 fetch/EventSource） |
+| `GET /api/jobs` | 任务列表（id/source/stage/progress/created_at/updated_at，创建时间倒序） |
+| `POST /api/jobs` | body `{source, chunk_seconds?, overlap_seconds?, language?, hotwords?, summarize?}`；source 为空 → 400；成功 → 201 + 任务对象，任务入队（`queued`） |
+| `GET /api/jobs/{id}` | 任务详情：job.json 全文 + 产物就绪标记（transcript/summary）；不存在 → 404 |
+| `POST /api/jobs/{id}/resume` | 非终态 / `failed` → 重新入队（走 §4.1.1 续跑）；`done` 且产物齐全 → 200 no-op；`queued` / 运行中 → 409 |
+| `GET /api/jobs/{id}/events` | SSE 进度流（契约见下） |
+| `GET /api/jobs/{id}/transcript` | `transcript.txt` 纯文本；未就绪 → 404 |
+| `GET /api/jobs/{id}/summary` | `summary.md` 纯文本；未就绪 → 404 |
+
+**SSE 事件契约**：`GET /api/jobs/{id}/events`；连接即回放当前状态快照（`event: snapshot`），随后按事实推送 `event: stage | progress | done | failed`，`data` 为 JSON `{job_id, stage, progress, detail, error?}`；任务到达终态后服务端关闭流（浏览器 EventSource 自动重连时重新收到 snapshot + 终态后再次关闭，无脏循环）。
+
+**JobRunner（单 Worker）**：进程内 FIFO 队列 + 单工作线程串行执行 `run_pipeline`（§4.1 已定：ASR 吃满 CPU，排队即可）；pipeline 的 `on_event` 钩子桥接为按 job_id 分发的 SSE 发布；异常 → `failed` + 可读 error。**重启恢复**：服务启动扫描 jobs 根，非终态任务标记 `failed`、error 为「服务重启中断，可 resume」（**不自动重跑**：长任务重跑须由用户显式触发，UI 提供重试 → `POST resume`）；`done` / `failed` 原样列出。
+
+**注入缝（测试纪律延续，禁止 monkeypatch）**：`create_app(*, runner=None, jobs_root=None)`；`JobRunner(pipeline_fn=run_pipeline)` 可注入 fake；自动化测试经 ASGI 测试客户端进行，不监听真实端口。
+
+**静态页**：任务列表 + 提交表单（source + 摘要开关）+ 详情视图（阶段进度 + SSE 状态 + 逐字稿/摘要渲染）；单文件无构建，随包安装。
+
 ## 5. 项目结构
 
 ```text
@@ -330,7 +372,7 @@ videoSummary/
 ├── pyproject.toml
 ├── README.md
 ├── src/videosummary/
-│   ├── cli.py                # typer 入口（run / resume / doctor；serve 属 M4）
+│   ├── cli.py                # typer 入口（run / resume / doctor / serve）
 │   ├── pipeline.py           # 状态机编排 + 续跑起点检测
 │   ├── models.py             # Segment / ChunkPlan / ChunkResult / JobStage
 │   ├── config.py             # ~/.videosummary/config.toml + 环境变量
@@ -341,6 +383,7 @@ videoSummary/
 │   ├── asr/      base / funasr_local    # ★ FunASR 后端
 │   ├── summarize/ base / openai_compat  # ★ OpenAI 兼容摘要（M2；M1 为跳过桩）
 │   ├── storage/  jobs               # job.json 状态机 + params 持久化
+│   ├── web/      app / runner / static/index.html   # ★ FastAPI 应用 + JobRunner 单 Worker + 无构建静态页（M4，package data）
 │   ├── prompts/  map.md.j2 / reduce.md.j2   # 摘要模板（package data，v1.8 随包安装）
 │   └── transcript.py         # 逐字稿写出
 └── tests/                    # 纯逻辑单测（不依赖 ffmpeg/模型）
@@ -436,12 +479,29 @@ videoSummary/
   - 期望：`--fix` 后 doctor exit 0；`v2s run` 一条命令端到端 exit 0，`transcript.txt`/`summary.md`（已配置 LLM 时）齐全。当前解释器缺 funasr 导致的 fail fast + 重启命令路径不在本场景演示，由 §6.3A 第 3 条（fake 解释器正反向场景）覆盖。
 - **判定**：两场景均达成期望；doctor/resume/run 输出与下载校验记录归档 `docs/review/records/evidence/m3/`。
 
-### 6.4 M4 验收单
+### 6.4 M4 验收单（v1.11 重写）
 
-- **输入**：`v2s serve` 启动本地服务。
-- **命令/步骤**：浏览器打开页面 → 提交一个 URL 任务 → 观察 SSE 进度推送 → 读取逐字稿与摘要。
-- **期望**：三步操作无报错；结果文件与 CLI 产物布局一致（`<jobs根>/<job_id>/`）。
-- **判定**：人工浏览器操作记录（截图/日志）归档。
+**A. 自动化验收（可复现，注入 fake pipeline，不开真实端口）**
+
+- **输入**：`create_app(runner=JobRunner(pipeline_fn=fake), jobs_root=临时目录)`；ASGI 测试客户端。
+- **命令**：`PYTHONPATH=src python -m unittest discover -s tests -p "test_web*.py" -v`。
+- **期望**：
+  1. 创建任务：`POST /api/jobs` 合法 body → 201，`job_id` 符合 `<yyyymmdd-hhmmss>-<随机4位>`；`source` 空 → 400；`job_id` 冲突自动重试（注入碰撞序列）；
+  2. 端到端（fake pipeline）：任务 `queued → … → done`；详情含产物就绪标记；`transcript`/`summary` 端点未就绪 404、就绪 200；
+  3. SSE：连接即收 `snapshot` 回放；运行中收到 `stage` 序列与终态事件；终态后流关闭；
+  4. 单 Worker 串行：并发提交 2 个任务 → 第 2 个保持 `queued`，第 1 个 `done` 后才启动；
+  5. 重启恢复：预置非终态 job.json → 新应用实例扫描后标记 `failed`（error 含「服务重启中断」）；`POST resume` 重新入队并跑至 `done`；`done` 任务 resume → no-op；运行中任务 resume → 409；
+  6. 失败路径：fake pipeline 抛错 → 任务 `failed` + 可读 error，SSE 收到 `failed`；
+  7. 静态页：`GET /` 200，内容含 EventSource 使用；
+  8. 任何 API 响应不含 api_key。
+- **判定**：全部用例通过；证据归档 `docs/review/records/evidence/m4/`。
+
+**B. 人工验收单（真实环境）**
+
+- **输入**：选定解释器环境（具备 funasr/torch，§7.1 口径）；已配置 LLM。
+- **命令/步骤**：`v2s serve` → 浏览器打开 `http://127.0.0.1:8321` → 提交一个 B 站短视频 URL → 观察 SSE 进度推送 → 读取逐字稿与摘要。
+- **期望**：三步操作无报错；进度事件与阶段一致；逐字稿/摘要可读；任务目录布局与 CLI 产物一致（`<jobs根>/<job_id>/`）。
+- **判定**：人工浏览器操作记录（截图/日志）归档 `docs/review/records/evidence/m4/`。
 
 ## 7. 风险
 
