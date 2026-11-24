@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>videoSummary</title>
 <style>
+  /* AR-M4-05：显式前景/背景（浅色默认 + dark 媒体查询），
+     不能只声明 color-scheme —— 否则截图/渲染管线解析错 scheme 时白底白字不可读 */
   :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; background: #ffffff; color: #1f2328; }
   h1 { font-size: 1.4rem; }
   form { display: flex; gap: .5rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
-  input[type=url] { flex: 1 1 320px; padding: .5rem; }
-  button { padding: .5rem 1rem; cursor: pointer; }
+  input[type=url] { flex: 1 1 320px; padding: .5rem; background: #ffffff; color: #1f2328; border: 1px solid #8888; border-radius: 4px; }
+  button { padding: .5rem 1rem; cursor: pointer; background: #f0f2f5; color: #1f2328; border: 1px solid #8888; border-radius: 6px; }
   ul#jobs { list-style: none; padding: 0; }
   ul#jobs li { padding: .5rem; border: 1px solid #8884; border-radius: 6px; margin-bottom: .5rem; cursor: pointer; }
   ul#jobs li:hover { border-color: #888; }
@@ -22,6 +24,13 @@
   pre { white-space: pre-wrap; word-break: break-word; background: #8881; padding: 1rem; border-radius: 6px; max-height: 50vh; overflow: auto; }
   #status { font-size: .9rem; opacity: .8; margin: .5rem 0; }
   .err { color: #c44; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1b1d1f; color: #e6e3df; }
+    input[type=url] { background: #2a2d30; color: #e6e3df; border-color: #666; }
+    button { background: #2a2d30; color: #e6e3df; border-color: #666; }
+    pre { background: #fff2; }
+    .stage-done { color: #4c8; }
+  }
 </style>
 </head>
 <body>

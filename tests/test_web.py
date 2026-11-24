@@ -353,6 +353,10 @@ class TestWebApi(unittest.TestCase):
         self.assertIn(".close()", html)  # DR-M4-02：终态后关闭流
         self.assertNotIn(".innerHTML", html)  # DR-M4-07：无 innerHTML 拼接
         self.assertIn("artifacts.summary_valid", html)  # CR-M4-02/04：done 缺摘要/失效摘要的「补摘要」入口（有效性判定）
+        # AR-M4-05：显式前景/背景色（浅色默认 + dark 媒体查询），防白底白字
+        self.assertIn("background: #ffffff", html)
+        self.assertIn("color: #1f2328", html)
+        self.assertIn("prefers-color-scheme: dark", html)
 
     # ---- A-8：api_key 零泄漏 ----
 
