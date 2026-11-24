@@ -9,6 +9,7 @@ v2s run ./本地视频.mp4 -o ./out --no-summary
 v2s resume ./out
 v2s doctor          # 环境自检：逐项报告 OK/缺失与修复建议
 v2s doctor --fix    # 自动下载修复缺失的 ffmpeg/ffprobe/yt-dlp
+v2s serve           # 本地 Web 服务（http://127.0.0.1:8321）：提交任务、看进度、读结果
 ```
 
 设计与路线图见 [docs/DESIGN.md](docs/DESIGN.md)。当前进度：M1（内核）/M2（map-reduce 摘要）已验收上库；M3（CLI 完善 + 环境自检自愈 + 打包）进行中。
@@ -24,6 +25,12 @@ v2s doctor --fix    # 自动下载修复缺失的 ffmpeg/ffprobe/yt-dlp
 funasr/torch 体积大（约 2GB）不自动安装：缺失时给出 venv 引导命令；当前解释器缺 funasr 而候选 venv 具备时，`run`/`resume` 会 fail fast 并打印可直接执行的重启命令。
 
 `run`/`resume` 启动时按**本次实际执行的阶段集**做轻量自检：纯补摘要/全缓存复用不检查 ffmpeg 与 funasr；缺所需工具时 fail fast（退出码 `2`），不创建/改动任何任务产物。
+
+## Web 服务（M4）
+
+`v2s serve` 启动本地服务（默认 `http://127.0.0.1:8321`）：网页提交 B 站等 URL 任务，SSE 实时推送阶段进度，完成后在线查看逐字稿与摘要。任务存放于 `~/.videosummary/jobs/<job_id>/`，与 CLI 产物布局一致，可互相 `resume` 续跑。
+
+安全边界：服务无认证，**仅接受回环监听**（`--host` 只接受 `127.0.0.1`/`localhost`/`::1`）；Web 端只接受 http/https URL（本地文件请用 CLI）。服务重启后，未完成任务标记为「服务重启中断」，在页面上点重试即可续跑。
 
 ## 配置（可选）
 

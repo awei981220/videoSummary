@@ -11,12 +11,25 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from ..models import JobStage
+
+
+def _read_text_retry(path: Path, attempts: int = 50) -> str:
+    """Windows 下 os.replace 瞬间目标文件短暂不可读，做有限重试（M4 并发读写）。"""
+    for i in range(attempts):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            if i == attempts - 1:
+                raise
+            time.sleep(0.01)
+    raise AssertionError("unreachable")
 
 #: 随任务持久化的运行参数键（docs/DESIGN.md §4.1）
 PARAM_KEYS = ("chunk_seconds", "overlap_seconds", "language", "hotwords", "summarize")
@@ -55,7 +68,7 @@ class Job:
         return job
 
     def read(self) -> dict[str, Any]:
-        return json.loads(self.path.read_text(encoding="utf-8"))
+        return json.loads(_read_text_retry(self.path))
 
     def read_params(self) -> dict[str, Any]:
         """读取持久化的运行参数；旧版 job.json 无 params 时返回 {}。"""
@@ -82,7 +95,15 @@ class Job:
     def _write(self, data: dict[str, Any]) -> None:
         tmp = self.path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, self.path)  # 同卷内原子替换
+        # Windows：读方句柄未带 FILE_SHARE_DELETE 时 replace 瞬时失败，有限重试（M4）
+        for i in range(50):
+            try:
+                os.replace(tmp, self.path)  # 同卷内原子替换
+                return
+            except PermissionError:
+                if i == 49:
+                    raise
+                time.sleep(0.01)
 
 
 def _now() -> str:

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>videoSummary</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; }
+  form { display: flex; gap: .5rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+  input[type=url] { flex: 1 1 320px; padding: .5rem; }
+  button { padding: .5rem 1rem; cursor: pointer; }
+  ul#jobs { list-style: none; padding: 0; }
+  ul#jobs li { padding: .5rem; border: 1px solid #8884; border-radius: 6px; margin-bottom: .5rem; cursor: pointer; }
+  ul#jobs li:hover { border-color: #888; }
+  .stage { font-size: .85rem; opacity: .75; }
+  .stage-done { color: #2a7; }
+  .stage-failed { color: #c44; }
+  #detail { margin-top: 1.5rem; }
+  #detail h2 { font-size: 1.1rem; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #8881; padding: 1rem; border-radius: 6px; max-height: 50vh; overflow: auto; }
+  #status { font-size: .9rem; opacity: .8; margin: .5rem 0; }
+  .err { color: #c44; }
+</style>
+</head>
+<body>
+<h1>videoSummary</h1>
+
+<form id="submit-form">
+  <input type="url" id="source" placeholder="https://www.bilibili.com/video/BV…" required>
+  <label><input type="checkbox" id="summarize" checked> 摘要</label>
+  <button type="submit">提交任务</button>
+</form>
+
+<h2>任务</h2>
+<ul id="jobs"></ul>
+
+<div id="detail" hidden>
+  <h2 id="detail-title"></h2>
+  <div id="status"></div>
+  <div id="error" class="err"></div>
+  <button id="resume-btn" hidden>重试 / 续跑</button>
+  <button id="transcript-btn" hidden>查看逐字稿</button>
+  <button id="summary-btn" hidden>查看摘要</button>
+  <pre id="content" hidden></pre>
+</div>
+
+<script>
+"use strict";
+
+// 安全契约（DR-M4-07）：不可信文本一律 textContent，不使用 innerHTML 拼接。
+
+const jobsEl = document.getElementById("jobs");
+const detailEl = document.getElementById("detail");
+const statusEl = document.getElementById("status");
+const errorEl = document.getElementById("error");
+const contentEl = document.getElementById("content");
+let currentId = null;
+let eventSource = null;
+
+function setText(el, text) { el.textContent = text == null ? "" : String(text); }
+
+async function refreshJobs() {
+  try {
+    const resp = await fetch("/api/jobs");
+    const jobs = await resp.json();
+    jobsEl.replaceChildren();
+    for (const job of jobs) {
+      const li = document.createElement("li");
+      const title = document.createElement("div");
+      setText(title, job.source);
+      const meta = document.createElement("div");
+      meta.className = "stage stage-" + job.stage;
+      setText(meta, job.stage + (job.error ? "：" + job.error : ""));
+      li.appendChild(title);
+      li.appendChild(meta);
+      li.addEventListener("click", () => openDetail(job.id));
+      jobsEl.appendChild(li);
+    }
+  } catch (err) {
+    console.error("刷新任务列表失败", err);
+  }
+}
+
+function closeStream() {
+  if (eventSource) { eventSource.close(); eventSource = null; }
+}
+
+function openDetail(id) {
+  currentId = id;
+  detailEl.hidden = false;
+  setText(document.getElementById("detail-title"), id);
+  setText(errorEl, "");
+  contentEl.hidden = true;
+  document.getElementById("resume-btn").hidden = true;
+  closeStream();
+
+  eventSource = new EventSource("/api/jobs/" + encodeURIComponent(id) + "/events");
+  eventSource.addEventListener("snapshot", (ev) => showState(JSON.parse(ev.data)));
+  eventSource.addEventListener("stage", (ev) => showState(JSON.parse(ev.data)));
+  eventSource.addEventListener("progress", (ev) => showState(JSON.parse(ev.data)));
+  // DR-M4-02/08：收到终态事件后关闭流，阻断 EventSource 自动重连
+  eventSource.addEventListener("done", (ev) => { showState(JSON.parse(ev.data)); closeStream(); refreshJobs(); });
+  eventSource.addEventListener("failed", (ev) => { showState(JSON.parse(ev.data)); closeStream(); refreshJobs(); });
+}
+
+function showState(data) {
+  const label = data.progress != null
+    ? data.stage + "（" + Math.round(data.progress * 100) + "%）" + (data.detail ? "：" + data.detail : "")
+    : data.stage + (data.detail ? "：" + data.detail : "");
+  setText(statusEl, label);
+  setText(errorEl, data.error || "");
+  const terminal = data.stage === "done" || data.stage === "failed";
+  document.getElementById("resume-btn").hidden = !(data.stage === "failed");
+  document.getElementById("transcript-btn").hidden = !terminal;
+  document.getElementById("summary-btn").hidden = !terminal;
+}
+
+async function showArtifact(kind) {
+  if (!currentId) return;
+  const resp = await fetch("/api/jobs/" + encodeURIComponent(currentId) + "/" + kind);
+  if (!resp.ok) { setText(statusEl, kind + " 尚未就绪"); return; }
+  contentEl.hidden = false;
+  setText(contentEl, await resp.text());
+}
+
+document.getElementById("transcript-btn").addEventListener("click", () => showArtifact("transcript"));
+document.getElementById("summary-btn").addEventListener("click", () => showArtifact("summary"));
+
+document.getElementById("resume-btn").addEventListener("click", async () => {
+  if (!currentId) return;
+  const resp = await fetch("/api/jobs/" + encodeURIComponent(currentId) + "/resume", { method: "POST" });
+  if (resp.ok) { openDetail(currentId); }
+  else { const body = await resp.json(); setText(errorEl, body.detail || "续跑被拒绝"); }
+});
+
+document.getElementById("submit-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const source = document.getElementById("source").value.trim();
+  const summarize = document.getElementById("summarize").checked;
+  const resp = await fetch("/api/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source, summarize }),
+  });
+  if (resp.ok) {
+    const job = await resp.json();
+    document.getElementById("source").value = "";
+    await refreshJobs();
+    openDetail(job.id);
+  } else {
+    const body = await resp.json();
+    alert(body.detail || "提交失败");
+  }
+});
+
+refreshJobs();
+setInterval(refreshJobs, 3000);
+</script>
+</body>
+</html>

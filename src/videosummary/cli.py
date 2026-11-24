@@ -98,9 +98,25 @@ def doctor(
 
 
 @app.command()
-def serve(host: str = "127.0.0.1", port: int = 8321) -> None:
-    typer.echo("M4 里程碑实现：FastAPI + SSE + 无构建 Web 页")
-    raise typer.Exit(code=1)
+def serve(
+    host: str = typer.Option("127.0.0.1", help="监听地址（仅接受回环：127.0.0.1/localhost/::1）"),
+    port: int = typer.Option(8321, help="监听端口"),
+    jobs_root: Path | None = typer.Option(None, "--jobs-root", help="jobs 根目录（默认 ~/.videosummary/jobs/）"),
+) -> None:
+    """启动本地 Web 服务（M4）：REST + SSE 进度推送 + 无构建页面。"""
+    from .web import create_app, default_jobs_root, validate_loopback_host
+
+    try:
+        validate_loopback_host(host)  # DR-M4-01：无认证，拒绝非回环监听
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    import uvicorn
+
+    root = jobs_root or default_jobs_root()
+    typer.echo(f"jobs 根: {root}")
+    typer.echo(f"打开 http://{host}:{port}")
+    uvicorn.run(create_app(jobs_root=root), host=host, port=port)
 
 
 def main() -> None:
