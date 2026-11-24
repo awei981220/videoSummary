@@ -15,15 +15,15 @@
 
 ## 1. AR-M4-01 [Major] 进度证据 → 已补
 
-**阶段截图（均含任务 ID 标题与阶段文字，编码方逐张目视复核）**：
+**阶段截图（⚠️ AR-M4-05/06 更正：下列 09/10/11 因 CSS 未设显式前景/背景色，正文中标题/任务名/阶段文字实为白底白字不可见；A2 表中"含任务 ID + 阶段"的描述与图像不符，予以更正。可读重采图见 `AC-m4-gate-a3.md` 的 12/13/14/15）**：
 
-| 截图 | 任务 | 画面内容 |
+| 截图 | 任务 | 实际画面内容（更正后） |
 |---|---|---|
-| `09-a2-downloading.png` | `…z82n` | 列表首行 downloading；详情标题 `20261124-182451-z82n` + `downloading：https://…BV1cAyYzxEaT` |
-| `10-a2-segmenting.png` | `…rve7` | 详情 `20261124-182645-rve7` + `segmenting：2 块，每块 600s+5s 重叠`；列表首行 transcribing |
-| `11-a2-transcribing.png` | `…6302` | 详情 `20261124-183003-6302` + `transcribing（0%）`；列表首行 transcribing |
-| `05-a2-summarizing.png` | `…l2l8` | 列表首行 summarizing |
-| `06-a2-done.png` | `…l2l8` | 详情 done（100%）+ 查看逐字稿/查看摘要按钮 |
+| `09-a2-downloading.png` | `…z82n` | 表单 + 任务卡片列表；仅 done（绿色）与按钮可见，阶段文字不可见（白底白字） |
+| `10-a2-segmenting.png` | `…rve7` | 同上；详情区文字不可见 |
+| `11-a2-transcribing.png` | `…6302` | 同上，阶段文字不可见 |
+| `05-a2-summarizing.png` | `…l2l8` | 列表首行阶段文字不可见，仅 done 行可读 |
+| `06-a2-done.png` | `…l2l8` | done 卡片与按钮可见，详情文字不可见 |
 
 **从 queued 开始的完整流记录（`gate-a2-sse-stream.log`，任务 `…rve7`）**：`curl -N` 挂接 `/api/jobs/{id}/events` 全程落盘——`snapshot(queued)` → `stage: downloading` → `normalizing` → `segmenting` → `progress: transcribing（识别完成，共 386 句）` → `stage: summarizing`（×2：进行中/摘要完成）→ `event: done（progress=1.0）` 后**流由服务端关闭**（curl 自然退出，DR-M4-08）。
 
