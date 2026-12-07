@@ -143,6 +143,16 @@ class _RetryableError(Exception):
     """网络错误 / 超时 / 429 / 5xx，可按退避策略重试。"""
 
 
+def _attempt_timeout(base: float, attempt: int) -> float:
+    """第 n 次尝试的读超时：min(base × n, 2 × base)（v1.18 封顶，DR-M5-P1-02）。
+
+    递增给慢 provider 更长的后续窗口（Gate A 实证 reduce 34.7s ~ >180s），
+    封顶 2×base 保证最坏总等待 = (1 + 2×max_retries) × base + 指数退避秒数，
+    不会随 n 无限放大（v1.17 无封顶时默认配置最坏 1200s/1800s）。
+    """
+    return min(base * attempt, base * 2)
+
+
 class _HttpxTransport:
     """默认 transport：httpx 实现。契约（DR-M5-01）：超时统一转 builtin
     `TimeoutError`（事件分类 error_kind=timeout）；其余网络异常原样抛出
@@ -152,7 +162,14 @@ class _HttpxTransport:
         import httpx  # 惰性导入：纯逻辑测试经 chat_fn/transport 注入，不强依赖 httpx 安装
 
         try:
-            return httpx.request(method, url, headers=headers, json=json, timeout=timeout)
+            # DR-M5-P1-03：传入值为「读超时」（随 attempt 递增）；connect/write/pool
+            # 固定 30s，避免慢生成把连接/写阶段也放大。
+            t = float(timeout) if timeout is not None else 30.0
+            return httpx.request(
+                method, url, headers=headers, json=json,
+                timeout=httpx.Timeout(connect=min(t, 30.0), read=t,
+                                      write=min(t, 30.0), pool=min(t, 30.0)),
+            )
         except httpx.TimeoutException as exc:
             raise TimeoutError(str(exc)) from exc
 
@@ -384,7 +401,7 @@ class OpenAICompatSummarizer:
                         "messages": [{"role": "user", "content": prompt}],
                         "max_tokens": self.config.max_tokens,
                     },
-                    timeout=self.config.timeout_seconds * attempt,  # v1.17：第 n 次尝试线性递增
+                    timeout=_attempt_timeout(self.config.timeout_seconds, attempt),  # v1.18：递增封顶 2×base
                 )
             except Exception as exc:
                 # transport 层异常：TimeoutError → timeout；其余 → transport（契约见 _HttpxTransport）

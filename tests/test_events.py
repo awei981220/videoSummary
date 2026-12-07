@@ -114,6 +114,7 @@ def _summarizer(transport: FakeTransport, sleeps: list | None = None, **cfg_over
         model=FAKE_CFG.model,
         max_retries=cfg_overrides.pop("max_retries", 3),
         map_workers=cfg_overrides.pop("map_workers", 1),
+        timeout_seconds=cfg_overrides.pop("timeout_seconds", 120),
     )
     return OpenAICompatSummarizer(
         cfg, transport=transport, sleep_fn=(sleeps.append if sleeps is not None else (lambda s: None)),
@@ -444,12 +445,19 @@ class TestSummarizerLevel(unittest.TestCase):
         self.assertEqual(llm[0]["error_kind"], "empty_content")
         self.assertEqual(sleeps, [1.0])
 
-    # ---- v1.17：读超时按 attempt 线性递增（timeout_seconds × n）----
-    def test_timeout_escalates_per_attempt(self):
+    # ---- v1.18：读超时按 attempt 递增、封顶 2×base（DR-M5-P1-02）----
+    def test_timeout_escalates_capped(self):
         transport = FakeTransport()
-        transport.set_script("map", 1, [TimeoutError("t"), TimeoutError("t"), "ok"])
-        _summarizer(transport).summarize(self._segments(), self.work_dir)
-        self.assertEqual(transport.timeouts[:3], [120, 240, 360])  # 默认 120s × 1/2/3
+        transport.set_script("map", 1, [TimeoutError("t")] * 4 + ["ok"])
+        _summarizer(transport, max_retries=4).summarize(self._segments(), self.work_dir)
+        # min(120×n, 240)：第 2 次起封顶 2×base
+        self.assertEqual(transport.timeouts[:5], [120, 240, 240, 240, 240])  # 前缀：片 1 的 5 次尝试
+
+    def test_timeout_cap_scales_with_base(self):
+        transport = FakeTransport()
+        transport.set_script("map", 1, [TimeoutError("t")] * 3 + ["ok"])
+        _summarizer(transport, timeout_seconds=300).summarize(self._segments(), self.work_dir)
+        self.assertEqual(transport.timeouts[:4], [300, 600, 600, 600])  # 前缀：片 1 的 4 次尝试（封顶随 base）
 
     # ---- A7：超时默认值 120s ----
     def test_default_timeout_120(self):
