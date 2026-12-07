@@ -1,17 +1,24 @@
-"""OpenAI 兼容摘要器（M2）：map-reduce + 片级缓存 + 原子写。
+"""OpenAI 兼容摘要器（M2；M5 调用级事件与重试分类，docs/DESIGN.md v1.15 §4.3）。
 
-契约来源：docs/DESIGN.md v1.5 §4.3 / §4.1.1 规则 5。
 - 切片：句段累积约 3000 字符/片，句边界断开，片内每句保留 [HH:MM:SS]；
 - map：片级并行（map_workers，默认 4），逐片 partial 落盘 summary/part_XXXX.json；
 - reduce：六段式（概览/要点/脉络/细节/观点/行动），落盘前校验标题与顺序；
 - 缓存键：partial = 片内容哈希 + map 模板哈希 + model + language + max_tokens；
   整篇 summary_key = transcript 哈希 + signature()（见 §4.1.1 规则 5）；
 - 原子写：partial / summary.md / summary_key.json 均临时文件 + os.replace；
-- 重试：网络错误 / 429 / 5xx 指数退避（最多 max_retries 次）；4xx 不重试；
-- 密钥不落盘：api_key 只进 HTTP 头，不入任何产物与日志。
+- 重试（v1.15）：网络错误 / 超时 / 5xx 指数退避（1s、2s、4s…，最多 max_retries 次）；
+  429 尊重 Retry-After（秒数与 HTTP-date，封顶 60s；缺失/解析失败/已过期回退指数退避）；
+  4xx 不重试；
+- LLM 调用级事件（v1.15）：每次请求结束发一条（ok/retry/giveup），
+  kind=map|reduce（reduce 的 slice 字段为 None），elapsed_s 为单次请求耗时、
+  wait_s 为退避秒数；event_hook 的一切异常吞掉（旁路纪律 DR-M5-09）；
+- 脱敏（v1.15，DR-M5-04）：错误文本只含状态码 + 错误类型 + 失败定位
+  （「片 i/N」或「reduce 阶段」），一律不含响应体；api_key 只进 HTTP 头，
+  不入任何产物与日志。
 
-测试注入缝：构造参数 chat_fn（prompt -> str），绕过 HTTP 调用；
-与 pipeline 的 summarizer= 注入配合，全程无需 monkeypatch。
+测试注入缝（v1.15，DR-M5-01）：transport（HTTP 层，返回
+status_code/headers/json()/text）+ sleep_fn，重试循环留在生产代码；
+chat_fn（prompt -> str）为无重试纯逻辑缝，不进重试循环、不发调用级事件。
 """
 
 from __future__ import annotations
@@ -22,8 +29,9 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from jinja2 import Environment, FileSystemLoader
 
@@ -32,6 +40,9 @@ from ..models import Segment
 
 SECTIONS = ("概览", "要点", "脉络", "细节", "观点", "行动")
 DEFAULT_SLICE_CHARS = 3000
+
+#: Retry-After 尊重上限（秒，§4.3）
+RETRY_AFTER_CAP = 60.0
 
 
 def _default_prompts_dir() -> Path:
@@ -51,6 +62,8 @@ def _default_prompts_dir() -> Path:
 PROMPTS_DIR = _default_prompts_dir()
 
 ChatFn = Callable[[str], str]
+Transport = Callable[..., Any]
+SleepFn = Callable[[float], None]
 
 
 def _hash_text(text: str) -> str:
@@ -67,6 +80,28 @@ def _atomic_write(path: Path, content: str) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(content, encoding="utf-8")
     os.replace(tmp, path)
+
+
+def _retry_after_seconds(value: str | None, fallback: float) -> float:
+    """429 退避（v1.15，DR-M5-05）：Retry-After 支持秒数与 HTTP-date（RFC 9110），
+    封顶 RETRY_AFTER_CAP；缺失/解析失败/时间已过期 → fallback（指数退避）。"""
+    if not value:
+        return fallback
+    text = value.strip()
+    if text.isdigit():
+        return min(float(text), RETRY_AFTER_CAP)
+    try:
+        from email.utils import parsedate_to_datetime
+
+        dt = parsedate_to_datetime(text)
+        if dt is None:
+            return fallback
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        wait = (dt - datetime.now(timezone.utc)).total_seconds()
+    except Exception:
+        return fallback
+    return min(wait, RETRY_AFTER_CAP) if wait > 0 else fallback
 
 
 def slice_segments(segments: list[Segment], max_chars: int = DEFAULT_SLICE_CHARS) -> list[list[Segment]]:
@@ -105,7 +140,21 @@ def validate_sections(markdown: str) -> bool:
 
 
 class _RetryableError(Exception):
-    """网络错误 / 429 / 5xx，可按指数退避重试。"""
+    """网络错误 / 超时 / 429 / 5xx，可按退避策略重试。"""
+
+
+class _HttpxTransport:
+    """默认 transport：httpx 实现。契约（DR-M5-01）：超时统一转 builtin
+    `TimeoutError`（事件分类 error_kind=timeout）；其余网络异常原样抛出
+    （error_kind=transport）；返回对象需有 status_code/headers/json()/text。"""
+
+    def __call__(self, method: str, url: str, *, headers=None, json=None, timeout=None):
+        import httpx  # 惰性导入：纯逻辑测试经 chat_fn/transport 注入，不强依赖 httpx 安装
+
+        try:
+            return httpx.request(method, url, headers=headers, json=json, timeout=timeout)
+        except httpx.TimeoutException as exc:
+            raise TimeoutError(str(exc)) from exc
 
 
 class OpenAICompatSummarizer:
@@ -117,12 +166,18 @@ class OpenAICompatSummarizer:
         slice_chars: int = DEFAULT_SLICE_CHARS,
         prompts_dir: Path = PROMPTS_DIR,
         chat_fn: ChatFn | None = None,
+        event_hook: Callable[[dict], None] | None = None,
+        transport: Transport | None = None,
+        sleep_fn: SleepFn | None = None,
     ):
         self.config = config
         self.language = language
         self.slice_chars = slice_chars
         self.prompts_dir = Path(prompts_dir)
-        self._chat: ChatFn = chat_fn or self._http_chat
+        self._chat_fn = chat_fn  # 无重试纯逻辑缝（DR-M5-01）；None 时走 transport 生产重试路径
+        self.event_hook = event_hook  # pipeline 默认路径自动接线（DR-M5-08）
+        self._transport: Transport = transport or _HttpxTransport()
+        self._sleep: SleepFn = sleep_fn or time.sleep
 
     @property
     def is_configured(self) -> bool:
@@ -221,7 +276,12 @@ class OpenAICompatSummarizer:
                 chunk_index=index + 1,
                 chunk_count=len(slices),
             )
-            text = self._chat(prompt)
+            if self._chat_fn is not None:
+                text = self._chat_fn(prompt)  # 纯逻辑缝：无重试、无调用级事件
+            else:
+                text = self._call_llm(
+                    prompt, kind="map", slice_index=index, slice_count=len(slices)
+                )
             _atomic_write(cache, json.dumps({"key": key, "text": text}, ensure_ascii=False))
             return text
 
@@ -242,7 +302,9 @@ class OpenAICompatSummarizer:
 
     def _reduce(self, partials: list[str], *, title: str) -> str:
         prompt = self._render("reduce.md.j2", title=title, partials="\n\n".join(partials))
-        return self._chat(prompt)
+        if self._chat_fn is not None:
+            return self._chat_fn(prompt)
+        return self._call_llm(prompt, kind="reduce")
 
     def _render(self, name: str, **variables) -> str:
         env = Environment(
@@ -252,15 +314,62 @@ class OpenAICompatSummarizer:
         )
         return env.get_template(name).render(**variables)
 
-    # ---- HTTP 调用（真实 LLM；测试经 chat_fn 注入绕过）----
+    # ---- LLM 调用级事件（v1.15，DR-M5-08/09/11）----
 
-    def _http_chat(self, prompt: str) -> str:
-        import httpx  # 惰性导入：纯逻辑测试经 chat_fn 注入，不强依赖 httpx 安装
+    def _emit_llm(self, *, kind: str, attempt: int, result: str, elapsed_s: float,
+                  slice_index: int | None = None, slice_count: int | None = None,
+                  wait_s: float | None = None, error_kind: str | None = None) -> None:
+        """每次 LLM 请求结束发一条事件；hook 的一切异常吞掉（旁路，DR-M5-09）。"""
+        hook = self.event_hook
+        if hook is None:
+            return
+        location = (
+            f"片 {slice_index + 1}/{slice_count}" if kind == "map" else "reduce"
+        )
+        event: dict[str, Any] = {
+            "kind": kind,
+            "slice_index": slice_index,
+            "slice_count": slice_count,
+            "attempt": attempt,
+            "result": result,
+            "elapsed_s": round(elapsed_s, 3),
+        }
+        if wait_s is not None:
+            event["wait_s"] = wait_s
+        if error_kind is not None:
+            event["error_kind"] = error_kind
+        result_text = {"ok": "成功", "retry": "将重试", "giveup": "放弃"}[result]
+        detail = f"LLM {kind}（{location}）第 {attempt} 次请求{result_text}（{elapsed_s:.1f}s）"
+        if error_kind:
+            detail += f"，错误类型 {error_kind}"
+        if wait_s is not None:
+            detail += f"，{wait_s:.0f}s 后重试"
+        event["detail"] = detail
+        try:
+            hook(event)
+        except Exception:
+            pass
 
+    # ---- HTTP 调用（生产重试路径；fake transport 走同一循环，DR-M5-01）----
+
+    def _call_llm(
+        self,
+        prompt: str,
+        *,
+        kind: str,
+        slice_index: int | None = None,
+        slice_count: int | None = None,
+    ) -> str:
+        location = (
+            f"片 {slice_index + 1}/{slice_count}" if kind == "map" else "reduce 阶段"
+        )
         last_error: Exception | None = None
-        for attempt in range(self.config.max_retries + 1):
+        last_kind = "transport"
+        for attempt in range(1, self.config.max_retries + 2):
+            t0 = time.monotonic()
             try:
-                resp = httpx.post(
+                resp = self._transport(
+                    "POST",
                     f"{self.config.base_url.rstrip('/')}/chat/completions",
                     headers={"Authorization": f"Bearer {self.config.api_key}"},
                     json={
@@ -270,25 +379,68 @@ class OpenAICompatSummarizer:
                     },
                     timeout=self.config.timeout_seconds,
                 )
-                if resp.status_code == 200:
-                    choice = resp.json()["choices"][0]
-                    content = choice.get("message", {}).get("content")
-                    if not content:
-                        reason = choice.get("finish_reason")
-                        hint = (
-                            "：输出预算被思考（reasoning）耗尽，请调大 [llm] max_tokens"
-                            if reason == "length"
-                            else ""
-                        )
-                        raise RuntimeError(f"LLM 返回空内容（finish_reason={reason}）{hint}")
-                    return content
-                if resp.status_code == 429 or resp.status_code >= 500:
-                    raise _RetryableError(f"HTTP {resp.status_code}")
-                raise RuntimeError(  # 4xx：不重试；响应体截断展示，头（含密钥）不入错误
-                    f"LLM 请求失败（HTTP {resp.status_code}，不重试）：{resp.text[:200]}"
-                )
-            except (httpx.TransportError, _RetryableError) as exc:
-                last_error = exc
-                if attempt < self.config.max_retries:
-                    time.sleep(2**attempt)  # 指数退避：1s、2s、4s…
-        raise RuntimeError(f"LLM 请求重试耗尽（{self.config.max_retries} 次）：{last_error}")
+            except Exception as exc:
+                # transport 层异常：TimeoutError → timeout；其余 → transport（契约见 _HttpxTransport）
+                elapsed = time.monotonic() - t0
+                error_kind = "timeout" if isinstance(exc, TimeoutError) else "transport"
+                last_error, last_kind = exc, error_kind
+                if attempt <= self.config.max_retries:
+                    wait = float(2 ** (attempt - 1))  # 指数退避：1s、2s、4s…
+                    self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                                   attempt=attempt, result="retry", elapsed_s=elapsed,
+                                   wait_s=wait, error_kind=error_kind)
+                    self._sleep(wait)
+                    continue
+                self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                               attempt=attempt, result="giveup", elapsed_s=elapsed,
+                               error_kind=error_kind)
+                break
+
+            elapsed = time.monotonic() - t0
+            if resp.status_code == 200:
+                choice = resp.json()["choices"][0]
+                content = choice.get("message", {}).get("content")
+                if not content:
+                    reason = choice.get("finish_reason")
+                    hint = (
+                        "：输出预算被思考（reasoning）耗尽，请调大 [llm] max_tokens"
+                        if reason == "length"
+                        else ""
+                    )
+                    self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                                   attempt=attempt, result="giveup", elapsed_s=elapsed)
+                    raise RuntimeError(f"LLM 返回空内容（{location}，finish_reason={reason}）{hint}")
+                self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                               attempt=attempt, result="ok", elapsed_s=elapsed)
+                return content
+
+            if resp.status_code in (429,) or resp.status_code >= 500:
+                error_kind = "http_429" if resp.status_code == 429 else "http_5xx"
+                last_error = _RetryableError(f"HTTP {resp.status_code}")
+                last_kind = error_kind
+                if attempt <= self.config.max_retries:
+                    fallback = float(2 ** (attempt - 1))
+                    wait = (
+                        _retry_after_seconds(resp.headers.get("Retry-After"), fallback)
+                        if resp.status_code == 429
+                        else fallback
+                    )
+                    self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                                   attempt=attempt, result="retry", elapsed_s=elapsed,
+                                   wait_s=wait, error_kind=error_kind)
+                    self._sleep(wait)
+                    continue
+                self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                               attempt=attempt, result="giveup", elapsed_s=elapsed,
+                               error_kind=error_kind)
+                break
+
+            # 4xx：不重试；脱敏口径（DR-M5-04）——错误不含响应体
+            self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                           attempt=attempt, result="giveup", elapsed_s=elapsed,
+                           error_kind="http_4xx")
+            raise RuntimeError(f"LLM 请求失败（{location}，HTTP {resp.status_code}，不重试）")
+
+        raise RuntimeError(
+            f"LLM 请求重试耗尽（{location}，{self.config.max_retries} 次，{last_kind}）：{last_error}"
+        )

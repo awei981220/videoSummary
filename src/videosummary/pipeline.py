@@ -19,6 +19,7 @@ ffmpeg 与 funasr；产物探测需 ffprobe，ffprobe 缺失即视为对应阶�
 from __future__ import annotations
 
 import json
+import os
 import platform
 import sys
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ from .doctor import (
     funasr_status,
     restart_command,
 )
+from .events import EventSink
 from .ingest.base import is_url
 from .ingest.local import LocalFileIngester
 from .ingest.ytdlp import YtDlpIngester, find_downloaded_media, read_source_info
@@ -213,6 +215,9 @@ def run_pipeline(
     tool_locator: ToolLocator | None = None,
     funasr_probe=None,
     env: Mapping[str, str] | None = None,
+    event_writer=None,
+    llm_transport=None,
+    llm_sleep_fn=None,
 ) -> Path:
     """端到端执行，返回 transcript.txt 路径。
 
@@ -222,6 +227,11 @@ def run_pipeline(
     与未来扩展使用（D-08 接口可替换；summarizer 注入点见 docs/DESIGN.md §4.3，
     DR-M2-05）。tool_locator / funasr_probe / env 为启动自检的注入缝
     （DR-M3-04 验收）。
+
+    M5（v1.15 §4.1/§4.3）：event_writer 为 events.log 落盘缝（默认追加写
+    `<任务目录>/events.log`，EventSink 补 v/ts/run_id/seq）；llm_transport /
+    llm_sleep_fn 仅在默认构造 summarizer 时透传（显式注入 summarizer 时忽略），
+    供验收走生产默认构造路径（DR-M5-08）。
     """
     output = output_dir.expanduser().resolve()
     source = _normalize_source(source)
@@ -264,6 +274,7 @@ def run_pipeline(
 
     # ---- 自检通过后才允许写入任务产物 ----
     output.mkdir(parents=True, exist_ok=True)
+    sink = EventSink(output, on_event, event_writer)  # M5：事件唯一出口（§4.1）
     params = {
         "chunk_seconds": chunk_seconds,
         "overlap_seconds": overlap_seconds,
@@ -290,30 +301,30 @@ def run_pipeline(
         # ① 接入：URL → 下载；本地文件 → 直接引用
         if media is None:
             job.set_stage(JobStage.DOWNLOADING)
-            on_event(JobStage.DOWNLOADING, source)
+            sink.stage_event(JobStage.DOWNLOADING, source)
             source_dir = output / "source"
             fetcher = ingester or (YtDlpIngester() if is_url(source) else LocalFileIngester())
             media, source_info = fetcher.fetch(source, source_dir)
             dirty = True
         else:
-            on_event(JobStage.DOWNLOADING, f"复用已有媒体: {media.name}")
+            sink.stage_event(JobStage.DOWNLOADING, f"复用已有媒体: {media.name}")
 
         # ② 归一化：任意音轨 → 16kHz 单声道 s16le WAV
         if dirty or not assessment.audio_ok:
             job.set_stage(JobStage.NORMALIZING)
-            on_event(JobStage.NORMALIZING, str(media))
+            sink.stage_event(JobStage.NORMALIZING, str(media))
             audio_backend.normalize(media, audio, force=True)
             duration = audio_backend.probe_duration(audio)
             plans = segmenter.plan(duration)
             dirty = True
         else:
-            on_event(JobStage.NORMALIZING, f"复用 audio.wav（{duration:.1f}s）")
+            sink.stage_event(JobStage.NORMALIZING, f"复用 audio.wav（{duration:.1f}s）")
 
         # ③ 分块：固定长度 + 重叠带；materialize 逐块 sidecar 校验，失效块自动重切
         if dirty or not assessment.chunks_ok:
             job.set_stage(JobStage.SEGMENTING)
             dirty = True
-        on_event(JobStage.SEGMENTING, f"{len(plans)} 块，每块 {chunk_seconds}s+{overlap_seconds}s 重叠")
+        sink.stage_event(JobStage.SEGMENTING, f"{len(plans)} 块，每块 {chunk_seconds}s+{overlap_seconds}s 重叠")
         chunk_paths = segmenter.materialize(audio, plans, output / "chunks")
 
         # ④ 识别：FunASR 本地三模型流水线，逐块缓存（签名一致才复用）
@@ -321,12 +332,12 @@ def run_pipeline(
             job.set_stage(JobStage.TRANSCRIBING, progress=0.0)
             # AR-M4-01 附带修复：进入转写即发事件（此前仅完成时发，
             # SSE 详情区会从 segmenting 直跳 summarizing，与阶段不一致）
-            on_event(JobStage.TRANSCRIBING, f"转写中，共 {len(plans)} 块…")
+            sink.stage_event(JobStage.TRANSCRIBING, f"转写中，共 {len(plans)} 块…")
         chunks = list(zip(plans, chunk_paths))
         results = asr_backend.transcribe(
             chunks, output / "asr", language=language, hotwords=hotwords
         )
-        on_event(JobStage.TRANSCRIBING, f"识别完成，共 {sum(len(r.segments) for r in results)} 句")
+        sink.stage_event(JobStage.TRANSCRIBING, f"识别完成，共 {sum(len(r.segments) for r in results)} 句")
 
         # ⑤ 合并：信任区过滤重叠带的重复/残缺识别结果
         segments = segmenter.merge(plans, results)
@@ -346,7 +357,20 @@ def run_pipeline(
         # ⑥ 摘要（M2，docs/DESIGN.md §4.3 / §2 / §4.1.1 规则 1）
         cfg = load_config()
         if summarizer is None:
-            summarizer = OpenAICompatSummarizer(cfg.llm, language=language)
+            # M5 生产默认路径接线（DR-M5-08）：默认构造时自动注入 event_hook，
+            # CLI/Web 零改动获得 LLM 调用级事件；llm_transport/llm_sleep_fn
+            # 仅此路径透传（验收用）。
+            summarizer = OpenAICompatSummarizer(
+                cfg.llm,
+                language=language,
+                event_hook=sink.llm_event,
+                transport=llm_transport,
+                sleep_fn=llm_sleep_fn,
+            )
+        elif getattr(summarizer, "event_hook", "missing") is None:
+            # 显式注入但未带 hook 的 OpenAICompatSummarizer：自动接线，保证
+            # events.log 的 LLM 事件完整（mock 无该属性则跳过）
+            summarizer.event_hook = sink.llm_event
         summary_md = output / "summary.md"
         summary_valid_fn = getattr(summarizer, "summary_valid", None)
         if not summarize:
@@ -354,16 +378,16 @@ def run_pipeline(
             note = "已关闭摘要（summarize=false）"
             if summary_md.exists():
                 note += "；旧摘要仍保留在任务目录（summary.md）"
-            on_event(JobStage.SUMMARIZING, note)
+            sink.stage_event(JobStage.SUMMARIZING, note)
         elif not getattr(summarizer, "is_configured", True):
-            on_event(JobStage.SUMMARIZING, "LLM 未配置，跳过摘要（配置后可用 resume 补齐）")
+            sink.stage_event(JobStage.SUMMARIZING, "LLM 未配置，跳过摘要（配置后可用 resume 补齐）")
         elif summary_md.exists() and callable(summary_valid_fn) and summary_valid_fn(output, segments):
-            on_event(JobStage.SUMMARIZING, "复用已有 summary.md（summary_key 一致）")
+            sink.stage_event(JobStage.SUMMARIZING, "复用已有 summary.md（summary_key 一致）")
         else:
             job.set_stage(JobStage.SUMMARIZING)
-            on_event(JobStage.SUMMARIZING, "map-reduce 摘要中…")
+            sink.stage_event(JobStage.SUMMARIZING, "map-reduce 摘要中…")
             summarizer.summarize(segments, output, title=metadata["title"])
-            on_event(JobStage.SUMMARIZING, "摘要完成：summary.md")
+            sink.stage_event(JobStage.SUMMARIZING, "摘要完成：summary.md")
 
         # ⑦ 运行清单（model 取自实际摘要器签名而非全局配置，CR-M2-04）
         sig_fn = getattr(summarizer, "signature", None)
@@ -375,13 +399,39 @@ def run_pipeline(
             "chunk_count": len(plans),
             "params": params,
             "llm_model": llm_model,  # model 可入清单；api_key 永不落盘（§4.3）
+            "status": "done",  # v1.15：成功/失败均写 run.json
         }
-        (output / "run.json").write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        _atomic_write_json(output / "run.json", manifest)
         job.set_stage(JobStage.DONE, progress=1.0)
-        on_event(JobStage.DONE, str(txt_path))
+        sink.stage_event(JobStage.DONE, str(txt_path))
         return txt_path
     except Exception as exc:
+        failed_stage = job.read().get("stage") if job.path.exists() else None
         job.set_stage(JobStage.FAILED, error=str(exc))
+        # M5 失败终态事件（DR-M5-10）：统一经 EventSink 发出，error 为脱敏口径
+        sink.stage_event(JobStage.FAILED, str(exc))
+        # M5 失败也写 run.json（v1.15 §4.1）：从简但含定位；写失败不掩盖原异常
+        try:
+            _atomic_write_json(
+                output / "run.json",
+                {
+                    "status": "failed",
+                    "failed_stage": failed_stage,
+                    "error": str(exc),
+                    "source": source,
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "platform": platform.platform(),
+                    "python": sys.version.split()[0],
+                    "params": params,
+                },
+            )
+        except Exception:
+            pass
         raise
+
+
+def _atomic_write_json(path: Path, data: dict) -> None:
+    """临时文件 + os.replace，不留半写产物（与各阶段产物同一纪律）。"""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)

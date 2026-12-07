@@ -30,7 +30,7 @@ class LLMConfig:
     base_url: str = ""
     api_key: str = ""
     model: str = ""
-    timeout_seconds: int = 60
+    timeout_seconds: int = 120  # v1.13：默认 60 → 120（长视频摘要片生成可超过 60s）
     max_retries: int = 3
     max_tokens: int = 4096
     map_workers: int = 4
@@ -60,7 +60,7 @@ def load_config(path: Path | None = None) -> Config:
             base_url=llm_data.get("base_url", ""),
             api_key=llm_data.get("api_key", ""),
             model=llm_data.get("model", ""),
-            timeout_seconds=int(llm_data.get("timeout_seconds", 60)),
+            timeout_seconds=int(llm_data.get("timeout_seconds", 120)),
             max_retries=int(llm_data.get("max_retries", 3)),
             max_tokens=int(llm_data.get("max_tokens", 4096)),
             map_workers=int(llm_data.get("map_workers", 4)),
