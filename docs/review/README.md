@@ -18,11 +18,11 @@
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
 | M5 Gate D 设计/需求 | M5-R3 / 3 | **通过（带 1 个 Minor 条件）** | DR-M5-11 留 Gate C | [`M5-R3-design-review.md`](records/M5-R3-design-review.md) |
-| M5 Gate C 代码合规 | 未启动 | — | — | — |
+| M5 Gate C 代码合规 | M5-C1 / 3 | **不通过** | Major 2（CR-M5-01 writer 并发；CR-M5-02 malformed 200 无事件）；Minor 2 | [`M5-C1-code-review.md`](records/M5-C1-code-review.md) |
 
-基线：[`M5-R3-baseline.md`](records/M5-R3-baseline.md)。M5 设计 v1.15 已提交并推送（`71f2f7a` → `origin/main`，记录见 [`PUSH-20261207-main.md`](records/PUSH-20261207-main.md)）；M1–M4 已完成。
+基线：[`M5-C1-baseline.md`](records/M5-C1-baseline.md)。M5 设计 v1.15 已提交并推送（`71f2f7a` → `origin/main`）；M1–M4 已完成。
 
-**M5 下一动作**：设计方提交 v1.15 后进入 **M5 Gate C**。实现/评审重点：EventSink/默认 summarizer event_hook/seq/failed 终态行/transport/Retry-After/脱敏；DR-M5-11 要求 LLM 行补 `event_type="llm"`/`stage="summarizing"`。
+**M5 下一动作**：修复 EventSink writer 锁、200 解析异常事件，补并发 writer/malformed 200 用例，提交 `M5-C1-code-response.md` 后进入 **M5-C2**。M5 Gate A 暂不启动。
 
 ## M4 状态（2026-11-24，已收口）
 
