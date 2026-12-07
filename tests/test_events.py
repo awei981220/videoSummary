@@ -16,6 +16,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -43,15 +44,22 @@ SENTINEL = "SENTINEL-XYZ-RESPONSE-BODY"
 
 
 class FakeResp:
-    """transport 契约响应：status_code / headers / json() / text。"""
+    """transport 契约响应：status_code / headers / json() / text。
 
-    def __init__(self, status: int, body: dict | None = None, headers: dict | None = None):
+    raw_text 用于模拟 200 非法 JSON（json() 抛 JSONDecodeError，CR-M5-04）。
+    """
+
+    def __init__(self, status: int, body: dict | None = None, headers: dict | None = None,
+                 raw_text: str | None = None):
         self.status_code = status
         self.headers = headers or {}
         self._body = body if body is not None else {}
-        self.text = json.dumps(self._body, ensure_ascii=False)
+        self._raw_text = raw_text
+        self.text = raw_text if raw_text is not None else json.dumps(self._body, ensure_ascii=False)
 
     def json(self):
+        if self._raw_text is not None:
+            return json.loads(self._raw_text)  # 非法 JSON 在此抛 JSONDecodeError
         return self._body
 
 
@@ -86,6 +94,8 @@ class FakeTransport:
                 action = "ok"
         if isinstance(action, Exception):
             raise action
+        if isinstance(action, FakeResp):
+            return action
         if action == "ok":
             content = SIX_SECTION_MD if kind == "reduce" else f"片纪要{slice_no}"
             return FakeResp(200, {"choices": [{"message": {"content": content}}]})
@@ -275,6 +285,49 @@ class TestEventsPipeline(unittest.TestCase):
             f.write('{"v": 1, "ts": "broken-half-line')  # 崩溃半行（无换行/未闭合）
         after = read_events(log)
         self.assertEqual(after, before)  # 半行被跳过，此前事件不受影响
+
+    # ---- CR-M5-01/03：map 并发下 writer 串行、行完整、seq 单调 ----
+    def test_concurrent_map_writer_serialized(self):
+        transport = FakeTransport()  # 全部 ok；map_workers=4 并发产 LLM 事件
+        inflight = [0, 0]  # [当前在飞, 历史最大]
+
+        def slow_writer(event):
+            inflight[0] += 1
+            inflight[1] = max(inflight[1], inflight[0])
+            time.sleep(0.01)
+            inflight[0] -= 1
+
+        run_pipeline(str(self.media), self.out, asr_backend=LongMockASR(),
+                     summarizer=_summarizer(transport, map_workers=4),
+                     event_writer=slow_writer)
+        self.assertEqual(inflight[1], 1)  # EventSink 串行化 writer（锁覆盖写）
+        self.assertEqual(Job.load_existing(self.out).read()["stage"], "done")
+
+    # ---- CR-M5-02/04：200 非法 JSON / 缺 choices → giveup + invalid_response ----
+    def test_malformed_200_json(self):
+        transport = FakeTransport()
+        transport.set_script("map", 1, [FakeResp(200, raw_text="{broken-json")])
+        with self.assertRaises(RuntimeError) as ctx:
+            run_pipeline(str(self.media), self.out, asr_backend=LongMockASR(),
+                         summarizer=_summarizer(transport))
+        self.assertIn("响应结构非法", str(ctx.exception))
+        llm = _llm_events(self.out)
+        giveups = [e for e in llm if e["result"] == "giveup"]
+        self.assertEqual(len(giveups), 1)
+        self.assertEqual(giveups[0]["error_kind"], "invalid_response")
+        self.assertNotIn("broken-json",
+                         (self.out / "events.log").read_text(encoding="utf-8"))  # 无响应体
+
+    def test_200_missing_choices(self):
+        transport = FakeTransport()
+        transport.set_script("map", 1, [FakeResp(200, {})])  # 合法 JSON 但无 choices
+        with self.assertRaises(RuntimeError):
+            run_pipeline(str(self.media), self.out, asr_backend=LongMockASR(),
+                         summarizer=_summarizer(transport))
+        llm = _llm_events(self.out)
+        giveups = [e for e in llm if e["result"] == "giveup"]
+        self.assertEqual(len(giveups), 1)
+        self.assertEqual(giveups[0]["error_kind"], "invalid_response")
 
 
 class TestSummarizerLevel(unittest.TestCase):

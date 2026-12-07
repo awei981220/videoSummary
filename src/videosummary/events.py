@@ -72,6 +72,7 @@ class EventSink:
 
     def emit(self, event: dict, *, forward: tuple[JobStage, str] | None = None) -> None:
         with self._lock:
+            # 锁覆盖 writer（CR-M5-01）：map 并发下串行化写，保证行序与 seq 一致
             self._seq += 1
             full: dict[str, Any] = {
                 "v": SCHEMA_VERSION,
@@ -80,10 +81,10 @@ class EventSink:
                 "seq": self._seq,
                 **event,
             }
-        try:
-            self._writer(full)
-        except Exception:
-            pass  # 旁路（DR-M5-09）：日志失败绝不影响主流程
+            try:
+                self._writer(full)
+            except Exception:
+                pass  # 旁路（DR-M5-09）：日志失败绝不影响主流程
         if forward is not None:
             self._on_event(*forward)  # 原钩子（CLI 打印 / SSE 桥接），语义不变
 

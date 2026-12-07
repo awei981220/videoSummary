@@ -398,8 +398,17 @@ class OpenAICompatSummarizer:
 
             elapsed = time.monotonic() - t0
             if resp.status_code == 200:
-                choice = resp.json()["choices"][0]
-                content = choice.get("message", {}).get("content")
+                try:
+                    choice = resp.json()["choices"][0]
+                    content = choice.get("message", {}).get("content")
+                except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+                    # 200 但响应非法/缺字段（CR-M5-02）：请求已发生，必须留 giveup 事件
+                    self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                                   attempt=attempt, result="giveup", elapsed_s=elapsed,
+                                   error_kind="invalid_response")
+                    raise RuntimeError(
+                        f"LLM 响应解析失败（{location}，HTTP 200 但响应结构非法）"
+                    ) from exc
                 if not content:
                     reason = choice.get("finish_reason")
                     hint = (
