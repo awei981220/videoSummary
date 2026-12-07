@@ -1,0 +1,9 @@
+{"v": 1, "ts": "2026-12-07T14:24:21.743581+00:00", "run_id": "20261207-142421-222d", "seq": 1, "event_type": "stage", "stage": "downloading", "detail": "复用已有媒体: source.mp4"}
+{"v": 1, "ts": "2026-12-07T14:24:21.743881+00:00", "run_id": "20261207-142421-222d", "seq": 2, "event_type": "stage", "stage": "normalizing", "detail": "复用 audio.wav（2677.7s）"}
+{"v": 1, "ts": "2026-12-07T14:24:21.744137+00:00", "run_id": "20261207-142421-222d", "seq": 3, "event_type": "stage", "stage": "segmenting", "detail": "5 块，每块 600s+5s 重叠"}
+{"v": 1, "ts": "2026-12-07T14:24:22.008874+00:00", "run_id": "20261207-142421-222d", "seq": 4, "event_type": "stage", "stage": "transcribing", "detail": "识别完成，共 1155 句"}
+{"v": 1, "ts": "2026-12-07T14:24:22.019341+00:00", "run_id": "20261207-142421-222d", "seq": 5, "event_type": "stage", "stage": "summarizing", "detail": "map-reduce 摘要中…"}
+{"v": 1, "ts": "2026-12-07T14:25:19.259258+00:00", "run_id": "20261207-142421-222d", "seq": 6, "event_type": "llm", "stage": "summarizing", "kind": "map", "slice_index": 5, "slice_count": 7, "attempt": 1, "result": "ok", "elapsed_s": 57.235, "detail": "LLM map（片 6/7）第 1 次请求成功（57.2s）"}
+{"v": 1, "ts": "2026-12-07T14:26:01.024196+00:00", "run_id": "20261207-142421-222d", "seq": 7, "event_type": "llm", "stage": "summarizing", "kind": "reduce", "slice_index": null, "slice_count": null, "attempt": 1, "result": "ok", "elapsed_s": 41.763, "detail": "LLM reduce（reduce）第 1 次请求成功（41.8s）"}
+{"v": 1, "ts": "2026-12-07T14:26:01.027960+00:00", "run_id": "20261207-142421-222d", "seq": 8, "event_type": "stage", "stage": "summarizing", "detail": "摘要完成：summary.md"}
+{"v": 1, "ts": "2026-12-07T14:26:01.091882+00:00", "run_id": "20261207-142421-222d", "seq": 9, "event_type": "stage", "stage": "done", "detail": "C:\\Users\\awei98\\.videosummary\\jobs\\20261207-170842-5uho\\transcript.txt"}
