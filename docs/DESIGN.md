@@ -1,6 +1,6 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 版本：1.12 ｜ 状态：M4-R1 修订（落实 DR-M4-01~07，待 Gate D R2 复审） ｜ 2026-11-24
+> 版本：1.15 ｜ 状态：M5-R2 评审修订（落实 DR-M5-08~10，待 Gate D R3 复审） ｜ 2026-12-07
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
 > v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
 > v1.1 基线：`sha256:b416515c052811f10628f7af5d8c9f71502b30b30734a8c8f952f7e2c1ca71a1`
@@ -14,10 +14,52 @@
 > v1.9 基线：`sha256:4f298ed93c08ea467450e72758d55c72e9128b553f9255acace5cc356c311d0d`
 > v1.10 基线：`sha256:b0b1aa3f3176fb0a6716c1892a9d299539eaf0ad22c72053c1a03a346e42ef95`
 > v1.11 基线：`sha256:3d2df7634f39c7e0d804ce7ce41b7abf69f57499c1c69271205f7929b0d6502b`
+> v1.12 基线：`sha256:832e456ecac9ac979909c5771cde1a59bb2bf1766dcb2c7e77ebce10603d0c9b`
+> v1.13 基线：`sha256:d3715e0f522e478169fac3e20ded71fdefd0c9bc8d8485f4d2cff6239e6204c6`
+> v1.14 基线：`sha256:4341a892de591d5d7ebabacca73c97899f6ac3c8f6c1f26f6623f1ad8153c175`
 
 ## 0. 变更说明（依 R-13）
 
-### 0.1 v1.11 → v1.12 变更清单（M4-R1 评审修订）
+### 0.1 v1.14 → v1.15 变更清单（M5-R2 评审修订）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §4.1 / §4.3 | 定义事件模型与桥接：事件为结构化 dict；pipeline 内设唯一出口 EventSink（补 `v/ts/run_id/seq` → `event_writer(event)` 落盘 → `detail` 转发 `on_event`）；`event_writer`/`event_hook` 签名写死；**生产默认路径自动接线**（默认构造 summarizer 时自动注入 `event_hook`）；新增 `run_pipeline(..., llm_transport=None, llm_sleep_fn=None)` 仅供验收走生产默认构造路径 | DR-M5-08 |
+| 2 | §4.1 / §4.3 / §6.5A | 异常纪律：`event_hook`/`event_writer` 一切异常调用处吞掉；hook 可重入、EventSink 加锁；schema 必填加 `seq`（run_id 内单调递增，并发排序依据） | DR-M5-09 |
+| 3 | §4.1 / §6.5A | 写死失败终态路径：pipeline `except` 在 `set_stage(FAILED)` 后经 EventSink 发 `stage=failed`（error 脱敏口径）；A1 断言 failed 终态行 | DR-M5-10 |
+
+影响分析：仅补 M5 的事件桥接与默认路径接线，无需求方向变化；`on_event` 签名与 SSE 契约不变；M1–M4 已验收行为不变；受影响代码模块同 v1.13 清单。逐条响应见 `docs/review/records/M5-R2-design-response.md`。
+
+### 0.2 v1.13 → v1.14 变更清单（M5-R1 评审修订）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §4.3 / §6.5A | 注入层级改为 `transport`（HTTP 层）+ `sleep_fn`：重试循环留在生产代码，A2/A3 走生产重试路径；`chat_fn` 明确为无重试纯逻辑缝 | DR-M5-01 |
+| 2 | §4.1 | events.log 改为版本化结构化 schema（`v`/`run_id`/`event_type`/顶层 LLM 字段）；`run_id` 区分 run/resume 执行边界；`detail` 仅为人类可读 | DR-M5-02 |
+| 3 | §4.3 / §6.5 | LLM 事件增加 `kind: map\|reduce`；reduce 的 slice 字段为 null；失败定位区分「片 i/N」与「reduce 阶段」；验收补 reduce 用例 | DR-M5-03 |
+| 4 | §4.3 / §6.5A | 错误脱敏口径：持久化错误文本只含状态码+错误类型+失败定位，一律不含响应体（移除 4xx 的 `resp.text` 截断）；补哨兵字符串用例 | DR-M5-04 |
+| 5 | §4.3 | `Retry-After` 支持秒数 + HTTP-date（RFC 9110）；`elapsed_s` 定义为单次请求耗时（不含退避），退避秒数单列 `wait_s` | DR-M5-05 |
+| 6 | §4.1 / §4.3 / §6.5A | 定义 `event_writer` / `sleep_fn` 注入缝（pipeline/构造参数），验收走该缝，禁止 monkeypatch | DR-M5-06 |
+| 7 | §4.1 / §6.5A | 崩溃半行容错：写入每行一次追加，读取方跳过不可解析行 | DR-M5-07 |
+
+影响分析：仅修订 M5 增量的 schema、注入缝与脱敏口径，无需求方向变化；M1–M4 已验收行为不变；受影响代码模块同 v1.13 清单（`pipeline.py` / `summarize/openai_compat.py` / `config.py` / `tests/`），`storage/jobs.py`、`web/` 不变。逐条响应见 `docs/review/records/M5-R1-design-response.md`。
+
+### 0.3 v1.12 → v1.13 变更清单（M5 设计增量：可观测性与鲁棒性）
+
+> 背景（真实故障驱动）：2026-12-07 一个 44 分钟 B 站视频任务（`20261207-170842-5uho`）在摘要阶段因 LLM read timeout 重试耗尽失败。事后产物中只有 `job.json` 的最终 error 字符串，重试过程、失败片定位、各阶段时间线均无记录，只能靠 partial 缓存 mtime 人工反推。本增量补齐可追溯性与摘要鲁棒性。
+
+| # | 章节 | 变更内容 | 对应 |
+|---|---|---|---|
+| 1 | §2 | 决策表新增 M5 行：events.log 事件落盘、LLM 调用级事件、失败也写 run.json、超时默认值 120s | M5 增量 |
+| 2 | §4.1 | 任务目录树新增 `events.log`（JSONL 追加写）与 `run.json`；新增事件日志契约与 run.json 失败语义 | M5 增量 |
+| 3 | §4.3 | `timeout_seconds` 默认值 60 → 120；429 尊重 `Retry-After`；新增 LLM 调用级事件契约（每次请求一条）；重试耗尽 error 含失败片定位 | M5 增量 |
+| 4 | §4.6 | 注明 events.log 为 SSE 的持久化对应物（Web 任务自动具备，SSE 契约不变） | M5 增量 |
+| 5 | §5 | 结构树注释同步（pipeline 事件落盘、summarize 调用级事件） | M5 增量 |
+| 6 | §6 | 里程碑表新增 M5 行；新增 §6.5 M5 验收单（A 自动化 + B 真实 LLM） | M5 增量 |
+
+影响分析：新增 M5 可观测性契约，不改 M1–M4 已验收行为——`on_event` 钩子签名不变（终态也发事件、落盘由包装器负责）、SSE 事件类型不变（LLM 事件经 summarizing 的 detail 透出）、续跑契约与缓存键不变（`events.log` 为旁路日志，不参与产物有效性校验）；受影响代码模块 `pipeline.py`（事件持久化包装、终态事件、失败 run.json）、`summarize/openai_compat.py`（event_hook、Retry-After、error 片定位）、`config.py`（超时默认值）、`tests/`（新增用例）；`storage/jobs.py`、`web/` 不变。新增需求的 D-xx 编号由评审方维护需求索引（REQUIREMENTS.md）时分配。
+
+### 0.4 v1.11 → v1.12 变更清单（M4-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -30,7 +72,7 @@
 
 影响分析：均为 M4 增量（§4.6/§6.4）内部修订；M1–M3 已验收行为不变；§2 决策方向不变（仅回环、无认证、单 Worker 串行）。
 
-### 0.2 v1.10 → v1.11 变更清单（M4 设计增量）
+### 0.5 v1.10 → v1.11 变更清单（M4 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -43,7 +85,7 @@
 
 影响分析：新增 M4 的 Web 服务契约；不改变 M1–M3 已验收行为（CLI/内核/环境契约不变，`run_pipeline` 作为唯一内核被服务层复用）；受影响代码模块为新增 `web/` 包、`cli.py`（serve 命令）、`pyproject.toml`（fastapi/uvicorn 依赖与静态页 package data）；D-16 落地，其余 D-xx 不变。
 
-### 0.3 v1.9 → v1.10 变更清单（M3-R2 评审修订）
+### 0.6 v1.9 → v1.10 变更清单（M3-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -54,7 +96,7 @@
 
 影响分析：仅澄清 M3 验收场景的解释器口径与 doctor 退出码语义，沿用 DR-M3-03 已定的「fail fast + 重启命令、不跨解释器转发」契约，无需求方向变化；受影响代码模块不变（doctor 报告文案细化）；M1/M2 已验收行为不变。
 
-### 0.4 v1.8 → v1.9 变更清单（M3-R1 评审修订）
+### 0.7 v1.8 → v1.9 变更清单（M3-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -67,7 +109,7 @@
 
 影响分析：仅收紧 M3 契约与验收可执行性，无需求方向变化；D-15/D-17 语义收紧；受影响代码模块增加 `deps.py`（下载器/解释器探测）、`cli.py`（doctor）；M1/M2 已验收行为不变。
 
-### 0.5 v1.7 → v1.8 变更清单（M3 设计增量）
+### 0.8 v1.7 → v1.8 变更清单（M3 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -79,7 +121,7 @@
 
 影响分析：新增 M3 的 CLI 与打包契约，并落实 M2 留项（AR-M2-01、CR-M2-01 打包侧）；不改变 M1/M2 已验收的运行时行为；受影响代码模块 `cli.py`（doctor 命令）、`deps.py`（检测/自愈）、`summarize/openai_compat.py`（模板解析顺序）、`pyproject.toml`（package data）、`prompts/`（迁移）；D-12（结构）、D-17（环境契约）语义扩展，其余 D-xx 不变。
 
-### 0.6 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
+### 0.9 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -87,7 +129,7 @@
 
 影响分析：仅措辞澄清，与 v1.4 以来的 partial 复用契约一致；代码按此实现（`shutdown(wait=True, cancel_futures=True)`）。其余 4 个 Gate C 条件（CR-M2-01/03/04/05）为实现层修补，无设计语义变化。
 
-### 0.7 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
+### 0.10 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -96,7 +138,7 @@
 
 影响分析：仅明确验收 fixture 的构造入口与第 3 条的 fixture 映射，无任何契约变化；M2 Gate D 结论（v1.5 APPROVED）不受影响。
 
-### 0.8 v1.4 → v1.5 变更清单（M2-R2 评审修订）
+### 0.11 v1.4 → v1.5 变更清单（M2-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -107,7 +149,7 @@
 
 影响分析：仅修补 M2 验收可执行性与缓存键口径，无需求方向变化；D-11/D-14 语义不变（验收方式收紧）；受影响代码模块同 v1.4 清单，另含 `tests/` 新增 M2 fixture 生成器；M1 已验收行为不变。
 
-### 0.9 v1.3 → v1.4 变更清单（M2-R1 评审修订）
+### 0.12 v1.3 → v1.4 变更清单（M2-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -120,7 +162,7 @@
 
 影响分析：仅收紧 M2 摘要链路契约，无需求方向变化；D-03/D-11/D-14 语义收紧，其余 D-xx 不变；受影响代码模块同 v1.3 清单，另含 `pipeline.py` 的 `summarizer` 注入参数与 CLI 的 `--no-summary` 优先级落实；M1 已验收行为不变。
 
-### 0.10 v1.2 → v1.3 变更清单（M2 设计增量）
+### 0.13 v1.2 → v1.3 变更清单（M2 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -133,7 +175,7 @@
 
 影响分析：仅新增 M2 摘要链路契约，不改变 M1 已验收的五阶段内核与续跑语义；受影响代码模块 `summarize/base.py`（新增 Protocol）、`summarize/openai_compat.py`（实现）、`pipeline.py`（summarize 阶段编排与补摘要入口）、`config.py`（`[llm]` 表与环境变量）、`prompts/`（新增模板）、`storage/jobs.py`（不改动，params 沿用 `summarize` 字段）；D-11（六段式）、D-14（M2 验收单）语义收紧为可自动化判定，其余 D-xx 不变。M1 已验收产物不受影响（v1.2 行为全部保留）。
 
-### 0.11 v1.1 → v1.2 变更清单
+### 0.14 v1.1 → v1.2 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -142,7 +184,7 @@
 
 影响分析：仅澄清 §4.1.1 的规则优先级与字段口径，不改变 R1 已确认的续跑目标；受影响代码模块 `segment/fixed_overlap.py`（sidecar 字段与校验）、`asr/funasr_local.py`（缓存键纳入块内容哈希）、`audio/ffmpeg.py`（内容哈希工具）；无 D-xx 语义变化。
 
-### 0.12 v1.0 → v1.1 变更清单
+### 0.15 v1.0 → v1.1 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -157,7 +199,7 @@
 | 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
 | 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
 
-### 0.13 v1.0 → v1.1 影响分析
+### 0.16 v1.0 → v1.1 影响分析
 
 - **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
 - **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
@@ -183,6 +225,7 @@
 | M2 摘要行为（v1.4，DR-M2-01） | **配置 LLM 且未 `--no-summary` 即执行摘要**（`params.summarize=false` 优先级最高，覆盖“配置即摘要”）；未配置则跳过并明确提示（stage 仍 `done`）；`done + summarize=true + 缺 summary.md` 的任务 `resume` 自动补摘要；`summarize=false` 的任务 `resume` 为 no-op（要补摘要须用 `run` 同源重跑并开启摘要，按 §4.1.1 规则 3 更新 params） |
 | M3 CLI/打包（v1.8） | **CLI 三个命令：`run` / `resume` / `doctor`**（`serve` 留 M4）；**prompts 模板随包安装**（`src/videosummary/prompts/` 登记 package data），安装后 `v2s` 入口开箱可用（AR-M2-01 / CR-M2-01 留项落地） |
 | M4 服务（v1.11） | **FastAPI + uvicorn 为 pip 硬依赖；REST + SSE（快照回放 + 阶段/进度/终态事件）；JobRunner 单 Worker FIFO 串行（ASR 吃满 CPU）；jobs 根 `~/.videosummary/jobs/`，job_id = 时间戳 + 随机 4 位；重启扫描恢复（非终态 → failed 可 resume，不自动重跑）；无构建单文件静态页；默认仅回环监听、无认证**（多用户/多并发属 §3 Non-goals） |
+| M5 可观测性（v1.13；v1.14 修订） | **任务目录持久化事件日志 `events.log`（JSONL 版本化 schema v1，`run_id` 区分执行）：pipeline 的 `on_event` 全量落盘（含终态），LLM 每次请求（含每次重试、map 与 reduce）一条结构化调用级事件；日志为旁路，写失败不影响主流程；api_key/响应头/响应体永不入日志。****失败也写 `run.json`（status/failed_stage/error）。****LLM `timeout_seconds` 默认 120s；429 尊重 `Retry-After`（秒数与 HTTP-date）。** |
 
 ## 3. Non-goals（v0.1 明确不做）
 
@@ -224,7 +267,9 @@ Web 多用户、GPU 加速、说话人分离、字幕导出（SRT/VTT）、翻�
 ├── source/  audio.wav  chunks/  asr/     # 各阶段产物（断点续跑依据）
 ├── summary/            # M2：片级 partial 缓存 part_XXXX.json + summary_key.json（v1.4）
 ├── transcript.{txt,json}
-└── summary.md
+├── summary.md
+├── run.json            # 运行清单（成功 status=done；失败也写：status=failed + failed_stage + error，v1.13）
+└── events.log          # M5：事件时间线（JSONL 追加写，跨 run/resume 累积不复位，v1.13）
 ```
 
 `job.json` 字段清单：
@@ -239,6 +284,24 @@ Web 多用户、GPU 加速、说话人分离、字幕导出（SRT/VTT）、翻�
 
 - Web 进度推送用 SSE（单向、浏览器原生 EventSource、零前端框架）
 - Worker 串行执行：ASR 吃满 CPU，排队即可
+
+**事件日志契约（v1.13 新增；v1.14 修订 schema，DR-M5-02/06/07；v1.15 补事件桥接，DR-M5-08~10）**：`<任务目录>/events.log` 为 JSONL 追加写文件。**版本化 schema（v=1）**——每行一个 JSON 对象，必填 `{v, ts, run_id, seq, event_type, stage}`，可选 `{detail, kind, slice_index, slice_count, attempt, result, elapsed_s, wait_s, error_kind}`：
+
+- `v`：schema 版本（当前 `1`）；`ts`：UTC ISO 时间戳；`seq`：同一 `run_id` 内单调递增序号（从 1 开始，并发事件的排序依据，DR-M5-09）；
+- `run_id`：每次 `run`/`resume` 执行生成一个（`<yyyymmdd-hhmmss>-<随机4位>`，与 job_id 同式），同一次执行内所有事件共享——跨执行累积的事件靠它区分边界（DR-M5-02）；
+- `event_type`：`stage`（阶段/进度/终态，来自 `on_event`）| `llm`（§4.3 调用级事件）；
+- `stage` / `detail`：与 `on_event` 参数同义；`detail` 仅为人类可读文本，**解析方不得依赖其文案**；
+- LLM 事件的结构化字段（`kind`/`slice_index`/`slice_count`/`attempt`/`result`/`elapsed_s`/`wait_s`/`error_kind`）为**顶层字段**，契约见 §4.3。
+
+**事件模型与桥接（v1.15，DR-M5-08/10）**：事件为结构化 dict（schema 见上）。pipeline 内部设唯一出口 **EventSink**：补齐 `v/ts/run_id/seq` → 调 `event_writer(event)` 落盘 → 把 `detail`（如有）转发给 `on_event`（CLI/SSE 透出；`on_event` 签名 `(stage, detail)` 不变，SSE 契约不变）。CLI 与 Web 两个前端自动共享。`event_writer(event: dict) -> None` 收**结构化事件**，默认实现追加写 `events.log`；map 并发下 EventSink 内部加锁，**每行一次追加写**（尽力保证单行原子性）。**生产默认路径接线（DR-M5-08）**：`run_pipeline` 默认构造 `OpenAICompatSummarizer` 时**自动注入 `event_hook`**（连到 EventSink），CLI/Web 零改动即获得 LLM 事件；为让验收走生产默认构造路径，`run_pipeline(..., llm_transport=None, llm_sleep_fn=None)` 仅在默认构造 summarizer 时透传（显式注入 `summarizer` 时忽略）。**失败终态（DR-M5-10）**：pipeline 的 `except` 分支在 `set_stage(FAILED)` 后统一经 EventSink 发 `stage=failed` 事件（error 用 §4.3 脱敏口径）；成功终态 `done` 同样经 EventSink。**异常纪律（DR-M5-09）**：`event_hook`/`event_writer` 的一切异常均在调用处吞掉（旁路，绝不影响主流程）；`event_hook` 会被 map 工作线程并发调用，实现须可重入。**注入缝（DR-M5-06）**：`run_pipeline(..., event_writer=None)`——测试可注入失败 writer 验证旁路纪律，与 M1–M4 注入纪律一致（禁止 monkeypatch）。纪律：
+
+- **旁路**：日志写入失败只吞掉（不传播异常），绝不影响主流程；
+- **append-only**：跨 `run`/`resume` 累积，不复位、不轮转（单次运行事件量级为数十条）；
+- **崩溃容错（DR-M5-07）**：进程崩溃可能留下末尾半行；读取方须跳过任何不可解析行（含末尾半行），不得因此失败；
+- **不参与续跑**：`events.log` 不是产物校验对象，不影响 §4.1.1 的任何复用/失效判定；
+- **脱敏（DR-M5-04）**：api_key、请求/响应头、**响应体**永不入日志；落盘的 `detail`/`error` 一律使用 §4.3 的持久化口径错误文本。
+
+**运行清单 `run.json`（v1.13 补失败语义）**：成功时写现有元数据清单并补 `status="done"`；**失败时也写**：`status="failed"` + `failed_stage` + `error`（含 §4.3 的失败片定位）+ 已收集到的元数据（失败早于元数据收集时从简）。成败均为原子写（临时文件 + `os.replace`）；api_key 永不落盘。
 
 #### 4.1.1 续跑契约（v1.1 新增，DR-02）
 
@@ -305,16 +368,24 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 
 **LLM 配置契约（v1.4）**：
 
-- 配置来源与优先级（高 → 低）：环境变量 `VIDEOSUMMARY_LLM_BASE_URL` / `VIDEOSUMMARY_LLM_API_KEY` / `VIDEOSUMMARY_LLM_MODEL` → `~/.videosummary/config.toml` 的 `[llm]` 表（`base_url` / `api_key` / `model`，可选 `timeout_seconds`（默认 60）、`max_retries`（默认 3）、`max_tokens`、`map_workers`（默认 4，1 即串行））。
+- 配置来源与优先级（高 → 低）：环境变量 `VIDEOSUMMARY_LLM_BASE_URL` / `VIDEOSUMMARY_LLM_API_KEY` / `VIDEOSUMMARY_LLM_MODEL` → `~/.videosummary/config.toml` 的 `[llm]` 表（`base_url` / `api_key` / `model`，可选 `timeout_seconds`（默认 120，v1.13）、`max_retries`（默认 3）、`max_tokens`、`map_workers`（默认 4，1 即串行））。
 - **密钥不落盘**：`api_key` 不写入 `job.json` / `run.json` / 任何任务目录产物；CLI 不提供 api_key 参数；日志与证据中密钥仅显示前 4 位 + `***`。
 - LLM 连接参数视为环境配置而非任务参数：`job.json` 的 `params` 只记录 `summarize`（bool），不记录 model/base_url；model 名（非密钥）可入 `run.json` 与 partial 缓存键。
 - **未配置语义**（三要素缺一即未配置）：`run` 时跳过摘要并明确提示（stage 仍 `done`）；`resume` 补摘要时提示“未配置 LLM，无法补摘要”并保持 `done`，不视为错误。
 
-**失败与重试语义（v1.3）**：
+**失败与重试语义（v1.3；v1.13/v1.14 修订）**：
 
-- 网络错误 / 5xx / 429：指数退避重试（1s、2s、4s…，最多 `max_retries` 次）。
-- 4xx（鉴权、参数错误）：不重试，`stage=failed`，`error` 含 HTTP 状态码与脱敏后的信息。
-- 重试耗尽或不可重试错误：`stage=failed`；`resume` 复用已完成 partial，只补未完成片与 reduce。
+- 网络错误 / 超时 / 5xx：指数退避重试（1s、2s、4s…，最多 `max_retries` 次）。**429 限流（v1.13；v1.14 补 HTTP-date，DR-M5-05）：尊重响应 `Retry-After` 头，支持秒数与 HTTP-date 两种形式（RFC 9110；解析失败或时间已过期则回退指数退避），封顶 60s；无该头时按同一指数退避。**
+- 4xx（鉴权、参数错误）：不重试，`stage=failed`，`error` 含 HTTP 状态码与错误类型。
+- **错误脱敏口径（v1.14，DR-M5-04）**：所有持久化产物（`job.json.error`、`run.json.error`、`events.log` 各行）的错误文本只含**状态码 + 错误类型 + 失败定位**，**一律不含响应体**（原 4xx 错误消息中的 `resp.text` 截断随本版移除；统一口径，不做「终端可见、落盘剥离」双形态）；排障细节以事件日志的 `error_kind`/状态码为准。请求/响应头与 api_key 永不出现。
+- 重试耗尽或不可重试错误：`stage=failed`；**`error` 含失败定位与错误类型（v1.13；v1.14 补 reduce，DR-M5-03）——map 失败为「片 i/N」，reduce 失败为「reduce 阶段」**；`resume` 复用已完成 partial，只补未完成片与 reduce。
+
+**LLM 调用级事件（v1.13 新增；v1.14 修订，DR-M5-01/03/04/05）**：
+
+- **注入缝（DR-M5-01/06）**：`OpenAICompatSummarizer(cfg, language, event_hook=None, transport=None, sleep_fn=None)`。`transport` 为可注入 HTTP 层（`transport(method, url, headers, json, timeout) -> 响应（status_code/headers/json()/text）`，默认 httpx 实现）；**重试循环留在生产代码**，fake transport 返回 429/5xx/抛超时即走生产重试路径（验收 A2/A3 的注入层级）；`sleep_fn` 默认 `time.sleep`，验收注入记录实际等待；`chat_fn` 保留为**无重试的纯逻辑缝**（不进重试循环，仅用于六段式/模板等逻辑验收）。`event_hook(event: dict) -> None` 收结构化事件（§4.1 schema 的 LLM 字段），默认 `None` 不发事件；summarizer 调用 hook 时**捕获其一切异常**（旁路纪律，DR-M5-09）；hook 会被 map 工作线程并发调用，实现须可重入/线程安全。
+- **事件字段**：每次 LLM 请求结束发一条（成功 / 将重试 / 放弃各一条），作为 `events.log` 的 `event_type="llm"` 行：`{kind: map|reduce, slice_index, slice_count, attempt, result: ok|retry|giveup, elapsed_s, wait_s?, error_kind?}`。`kind="map"` 时 `slice_index/slice_count` 为片定位；**`kind="reduce"` 时两者为 null（DR-M5-03）**——reduce 也是一次 LLM 请求，超时/429 同样逐条可见。`elapsed_s` 为**单次请求耗时**（发出至响应/异常，不含退避等待，DR-M5-05）；`wait_s` 仅 `result=retry` 时给出本次退避秒数；`error_kind` ∈ `timeout` / `http_429` / `http_5xx` / `transport` / `http_4xx`。
+- **透出路径**：事件发给 pipeline 注入的 `event_hook`，由 §4.1 的 EventSink 补 `v/ts/run_id/seq`、落盘 `events.log`、并经 `on_event`（stage=summarizing，`detail` 为单行人类可读文本）透出；Web 端随 SSE 的 summarizing 阶段 detail 自然透出，**不新增 SSE 事件类型**。
+- **脱敏（DR-M5-04）**：事件只含错误类型与状态码，**不含响应体与任何请求/响应头**（密钥纪律不变）。
 
 **并发模型（v1.4，DR-M2-03；v1.7 澄清 CR-M2-02）**：map 阶段片级**并行**（恢复 D-11 的“各片并行摘要”）——最大并发数 `map_workers`（默认 4，配置见上）；单片失败按失败与重试语义处理，重试耗尽则整个 summarize 失败（`stage=failed`），已完成片的 partial 已落盘、resume 可复用；partials 汇总**按片序（index 升序）**，与各片完成顺序无关；失败/异常路径下排队片取消、**在飞片执行完并正常落盘**（其 partial 有效，resume 可复用），进程终止时在飞片随进程作废。
 
@@ -370,7 +441,7 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 
 **`{id}` 路由校验（v1.12，DR-M4-06）**：所有 `/api/jobs/{id}/...` 路由先以正则 `^\d{8}-\d{6}-[a-z0-9]{4}$` 校验 id，不匹配 → 404（不暴露存在性差异）；解析任务目录时 `resolve()` 后必须位于 jobs 根内（双保险防路径穿越）。
 
-**SSE 事件契约**：`GET /api/jobs/{id}/events`；连接即回放当前状态快照（`event: snapshot`），随后按事实推送 `event: stage | progress | done | failed`，`data` 为 JSON `{job_id, stage, progress, detail, error?}`。**快照/订阅竞态闭合（v1.12，DR-M4-04）**：在同一把 per-job 锁内「先注册订阅、再读取状态生成快照」——订阅之后发生的事件必达；允许「快照与紧随其后的同阶段事件重复」（客户端按内容幂等渲染），不允许丢失。**终态关闭（v1.12，DR-M4-02）**：任务到达终态后服务端发送 `done`/`failed` 并关闭流；**静态页必须在收到 `done`/`failed` 后调用 `eventSource.close()`**，阻断浏览器自动重连（否则形成「重连 → 回放 → 关闭」循环）。
+**SSE 事件契约**：`GET /api/jobs/{id}/events`；连接即回放当前状态快照（`event: snapshot`），随后按事实推送 `event: stage | progress | done | failed`，`data` 为 JSON `{job_id, stage, progress, detail, error?}`。**快照/订阅竞态闭合（v1.12，DR-M4-04）**：在同一把 per-job 锁内「先注册订阅、再读取状态生成快照」——订阅之后发生的事件必达；允许「快照与紧随其后的同阶段事件重复」（客户端按内容幂等渲染），不允许丢失。**终态关闭（v1.12，DR-M4-02）**：任务到达终态后服务端发送 `done`/`failed` 并关闭流；**静态页必须在收到 `done`/`failed` 后调用 `eventSource.close()`**，阻断浏览器自动重连（否则形成「重连 → 回放 → 关闭」循环）。 **持久化对应物（v1.13）**：SSE 为实时推送，任务级持久时间线是 §4.1 的 `events.log`（pipeline 层写入，Web 任务自动具备，静态页不改）。
 
 **JobRunner（单 Worker）**：进程内 FIFO 队列 + 单工作线程串行执行 `run_pipeline`（§4.1 已定：ASR 吃满 CPU，排队即可）；pipeline 的 `on_event` 钩子桥接为按 job_id 分发的 SSE 发布；异常 → `failed` + 可读 error。**重启恢复**：服务启动扫描 jobs 根，非终态任务标记 `failed`、error 为「服务重启中断，可 resume」（**不自动重跑**：长任务重跑须由用户显式触发，UI 提供重试 → `POST resume`）；`done` / `failed` 原样列出。
 
@@ -389,7 +460,7 @@ videoSummary/
 ├── README.md
 ├── src/videosummary/
 │   ├── cli.py                # typer 入口（run / resume / doctor / serve）
-│   ├── pipeline.py           # 状态机编排 + 续跑起点检测
+│   ├── pipeline.py           # 状态机编排 + 续跑起点检测 + 事件落盘（events.log，v1.13）
 │   ├── models.py             # Segment / ChunkPlan / ChunkResult / JobStage
 │   ├── config.py             # ~/.videosummary/config.toml + 环境变量
 │   ├── deps.py               # ffmpeg/yt-dlp 定位（PATH + 缓存 bin）
@@ -397,7 +468,7 @@ videoSummary/
 │   ├── audio/    base / ffmpeg      # Audio Protocol + ffmpeg 实现
 │   ├── segment/  base / fixed_overlap   # ★ 重叠分块（含 sidecar 校验）
 │   ├── asr/      base / funasr_local    # ★ FunASR 后端
-│   ├── summarize/ base / openai_compat  # ★ OpenAI 兼容摘要（M2；M1 为跳过桩）
+│   ├── summarize/ base / openai_compat  # ★ OpenAI 兼容摘要（M2；v1.13 调用级事件 + Retry-After）
 │   ├── storage/  jobs               # job.json 状态机 + params 持久化
 │   ├── web/      app / runner / static/index.html   # ★ FastAPI 应用 + JobRunner 单 Worker + 无构建静态页（M4，package data）
 │   ├── prompts/  map.md.j2 / reduce.md.j2   # 摘要模板（package data，v1.8 随包安装）
@@ -415,6 +486,7 @@ videoSummary/
 | **M2 摘要** | OpenAI 兼容 summarizer + map-reduce + 模板 | 见 M2 验收单（§6.2） |
 | **M3 CLI** | typer 命令完善 + 配置文件 + 环境自检自愈 | 见 M3 验收单（§6.3） |
 | **M4 服务** | FastAPI + SSE + 无构建 Web 页 | 见 M4 验收单（§6.4） |
+| **M5 可观测性** | 事件落盘 events.log + LLM 调用级事件 + 失败 run.json + 超时默认值/Retry-After | 见 M5 验收单（§6.5） |
 
 ### 6.1 M1 验收单
 
@@ -519,6 +591,29 @@ videoSummary/
 - **命令/步骤**：`v2s serve` → 浏览器打开 `http://127.0.0.1:8321` → 提交一个 B 站短视频 URL → 观察 SSE 进度推送 → 读取逐字稿与摘要。
 - **期望**：仅回环监听（DR-M4-01，B 不验收远程访问）；三步操作无报错；进度事件与阶段一致；**任务终态后页面无持续重连/重复请求**（DR-M4-02）；逐字稿/摘要可读；任务目录布局与 CLI 产物一致（`<jobs根>/<job_id>/`）。
 - **判定**：人工浏览器操作记录（截图/日志）归档 `docs/review/records/evidence/m4/`。
+
+### 6.5 M5 验收单（v1.13 新增；v1.14 修订，DR-M5-01~07）
+
+**A. 自动化验收（可复现，fake transport + 注入缝，走生产重试路径）**
+
+- **输入**：M2 fixture（≥4 片 transcript）；`run_pipeline(..., summarizer=OpenAICompatSummarizer(..., transport=fake, sleep_fn=fake, event_hook=...), event_writer=...)` 注入，纪律同 §6.2A，禁止 monkeypatch。**至少一条用例走生产默认路径（DR-M5-08）**：不显式传 `summarizer`，经 `run_pipeline(..., llm_transport=fake, llm_sleep_fn=fake)` 驱动默认构造的 summarizer，断言 `events.log` 含 `event_type="llm"` 行。
+- **命令**：`python -m pytest -q -p no:cacheprovider`（新增事件日志与重试事件用例）。
+- **期望**：
+  1. **events.log schema**：任务跑完后 `<任务目录>/events.log` 存在，逐行 JSON 可解析；每行必填 `v=1`/`ts`/`run_id`/`seq`/`event_type`/`stage`；同一执行内 `run_id` 一致；阶段事件序列与 `job.json` 状态迁移一致；每行含同一 `run_id` 内单调递增的 `seq`（DR-M5-09）；终态有对应行——**失败任务必须存在 `failed` 终态行**（DR-M5-10）；`resume` 后事件**追加**且带**新 run_id**（DR-M5-02）；
+  2. **LLM 调用级事件（生产重试路径，DR-M5-01/03）**：fake transport 使某 map 片前 2 次返回 500、第 3 次 200 → events.log 含该片 `attempt` 1/2/3 各一条，`result` 依次为 `retry`/`retry`/`ok`，`elapsed_s` ≥ 0 且 `wait_s` 记录退避秒数；`kind="map"` 且 `slice_index` 正确；reduce 调用产生 `kind="reduce"`、`slice_index=null` 事件；全文无 api_key、无响应体；
+  3. **429（DR-M5-05）**：fake transport 返回 `429 + Retry-After: 2` → 注入的 `sleep_fn` 记录实际等待 ≥ 2s；`Retry-After` 为 HTTP-date 形式同理；无该头或解析失败时按指数退避；
+  4. **失败 run.json + 脱敏（DR-M5-04）**：fake transport 恒失败 → `run.json` 存在且 `status="failed"`、`failed_stage="summarizing"`、`error` 含「片 i/N」（reduce 失败时为「reduce 阶段」）；成功任务 `status="done"`；4xx 响应体含哨兵字符串 → `job.json`/`run.json`/`events.log` 全文无哨兵；
+  5. **日志旁路（DR-M5-06/09）**：注入写失败的 `event_writer` 或抛异常的 `event_hook` → 主流程结果与产物不受影响；
+  6. **崩溃半行容错（DR-M5-07）**：events.log 末尾构造不可解析半行 → 读取方跳过该行，此前事件仍可解析；
+  7. **配置默认值**：无配置项时 `timeout_seconds == 120`。
+- **判定**：全部用例通过；证据（命令 + 输出）归档 `docs/review/records/evidence/m5/`。
+
+**B. 真实 LLM 验收（人工验收单）**
+
+- **输入**：M2 B 已验收任务目录（或任一 done 且摘要可失效重建的任务）+ 真实 LLM 配置。
+- **命令/步骤**：① 正常 `v2s resume`（补摘要）→ 核对 `events.log` 的 LLM 事件（含 `kind=map/reduce`）时间线与 `summary/part_*.json` mtime 一致；② 临时把 `timeout_seconds` 设为 `1` 制造必现超时 → 观察每片/reduce 重试事件逐条落盘、最终 `error` 含失败定位（「片 i/N」或「reduce 阶段」）、`run.json` 为 `status="failed"`；③ 恢复配置后 `resume`，仅补失败片至 `done`。
+- **期望**：三次执行的 `events.log` 连续累积、**可由 `run_id` 区分三次执行边界**；全过程无需人工反推即可回答「哪次执行、卡在哪片/reduce、重试几次、每次多久」。
+- **判定**：人工核对记录（events.log 摘录 + 命令）归档 `docs/review/records/evidence/m5/`。
 
 ## 7. 风险
 
