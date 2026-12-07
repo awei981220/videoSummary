@@ -18,11 +18,12 @@
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
 | M5 Gate D 设计/需求 | M5-R3 / 3 | **通过（带 1 个 Minor 条件）** | DR-M5-11 留 Gate C | [`M5-R3-design-review.md`](records/M5-R3-design-review.md) |
-| M5 Gate C 代码合规 | M5-C1 / 3 | **不通过** | Major 2（CR-M5-01 writer 并发；CR-M5-02 malformed 200 无事件）；Minor 2 | [`M5-C1-code-review.md`](records/M5-C1-code-review.md) |
+| M5 Gate C 代码合规 | M5-C2 / 3 | **通过（带 2 个 Minor 条件）** | CR-M5-05/06 留 Gate A/文档同步 | [`M5-C2-code-review.md`](records/M5-C2-code-review.md) |
+| M5 Gate A 验收 | 未启动 | — | 真实 resume/timeout/恢复未执行 | — |
 
-基线：[`M5-C1-baseline.md`](records/M5-C1-baseline.md)。M5 设计 v1.15 已提交并推送（`71f2f7a` → `origin/main`）；M1–M4 已完成。
+基线：[`M5-C2-baseline.md`](records/M5-C2-baseline.md)。M5 设计 v1.15 已提交并推送；M1–M4 已完成。
 
-**M5 下一动作**：修复 EventSink writer 锁、200 解析异常事件，补并发 writer/malformed 200 用例，提交 `M5-C1-code-response.md` 后进入 **M5-C2**。M5 Gate A 暂不启动。
+**M5 下一动作**：更新 DESIGN 的 `error_kind` enum（`invalid_response`），执行 Gate A 三步（正常 resume → timeout=1 失败 → 恢复补片），核对 events.log/run.json/无密钥；证据归档 `evidence/m5/`。
 
 ## M4 状态（2026-11-24，已收口）
 
