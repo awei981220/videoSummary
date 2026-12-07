@@ -1,0 +1,16 @@
+{
+  "id": "20261207-170842-5uho",
+  "source": "https://www.bilibili.com/list/watchlater/?bvid=BV139bD6gEa8&oid=117104095268420&watchlater_cfg=%7B%22viewed%22%3A0,%22key%22%3A%22%22,%22asc%22%3Afalse%7D&spm_id_from=333.881.0.0&vd_source=12fe2e6d036ca7adfb7c3c71462e0f94",
+  "stage": "done",
+  "progress": 1.0,
+  "error": null,
+  "params": {
+    "chunk_seconds": 600,
+    "overlap_seconds": 5,
+    "language": null,
+    "hotwords": null,
+    "summarize": true
+  },
+  "created_at": "2026-12-07T09:08:42.402047+00:00",
+  "updated_at": "2026-12-07T13:15:56.503323+00:00"
+}

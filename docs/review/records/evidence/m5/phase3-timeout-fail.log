@@ -1,0 +1,139 @@
+续跑任务: https://www.bilibili.com/list/watchlater/?bvid=BV139bD6gEa8&oid=117104095268420&watchlater_cfg=%7B%22viewed%22%3A0,%22key%22%3A%22%22,%22asc%22%3Afalse%7D&spm_id_from=333.881.0.0&vd_source=12fe2e6d036ca7adfb7c3c71462e0f94
+[下载/读取] 复用已有媒体: source.mp4
+[音频归一化] 复用 audio.wav（2677.7s）
+[分块] 5 块，每块 600s+5s 重叠
+[语音识别] 识别完成，共 1155 句
+[摘要] map-reduce 摘要中…
+[摘要] LLM map（片 6/7）第 1 次请求将重试（1.4s），错误类型 timeout，1s 后重试
+[摘要] LLM map（片 6/7）第 2 次请求将重试（1.3s），错误类型 timeout，2s 后重试
+[摘要] LLM map（片 6/7）第 3 次请求将重试（1.3s），错误类型 timeout，4s 后重试
+[摘要] LLM map（片 6/7）第 4 次请求放弃（1.3s），错误类型 timeout
+[failed] LLM 请求重试耗尽（片 6/7，3 次，timeout）：The read operation timed out
+┌───────────────────── Traceback (most recent call last) ─────────────────────┐
+│ D:\kimi\Workspaces\videoSummary\src\videosummary\cli.py:79 in resume        │
+│                                                                             │
+│    76 │   data = job.read()                                                 │
+│    77 │   params = data.get("params") or {}                                 │
+│    78 │   typer.echo(f"续跑任务: {data['source']}")                         │
+│ >  79 │   txt = _guarded(                                                   │
+│    80 │   │   data["source"],                                               │
+│    81 │   │   output,                                                       │
+│    82 │   │   language=params.get("language"),                              │
+│                                                                             │
+│ D:\kimi\Workspaces\videoSummary\src\videosummary\cli.py:43 in _guarded      │
+│                                                                             │
+│    40 def _guarded(source: str, output: Path, **kwargs) -> Path:            │
+│    41 │   """环境缺失 → 退出码 2（§4.5）；其余异常沿用默认（退出码 1）。""" │
+│    42 │   try:                                                              │
+│ >  43 │   │   return run_pipeline(source, output, on_event=_print_event,    │
+│       **kwargs)                                                             │
+│    44 │   except EnvironmentMissingError as exc:                            │
+│    45 │   │   for line in exc.lines:                                        │
+│    46 │   │   │   typer.echo(line, err=True)                                │
+│                                                                             │
+│ D:\kimi\Workspaces\videoSummary\src\videosummary\pipeline.py:389 in         │
+│ run_pipeline                                                                │
+│                                                                             │
+│   386 │   │   else:                                                         │
+│   387 │   │   │   job.set_stage(JobStage.SUMMARIZING)                       │
+│   388 │   │   │   sink.stage_event(JobStage.SUMMARIZING, "map-reduce        │
+│       摘要中…")                                                             │
+│ > 389 │   │   │   summarizer.summarize(segments, output,                    │
+│       title=metadata["title"])                                              │
+│   390 │   │   │   sink.stage_event(JobStage.SUMMARIZING,                    │
+│       "摘要完成：summary.md")                                               │
+│   391 │   │                                                                 │
+│   392 │   │   # ⑦ 运行清单（model                                           │
+│       取自实际摘要器签名而非全局配置，CR-M2-04）                            │
+│                                                                             │
+│ D:\kimi\Workspaces\videoSummary\src\videosummary\summarize\openai_compat.py │
+│ :246 in summarize                                                           │
+│                                                                             │
+│   243 │   │   summary_dir.mkdir(parents=True, exist_ok=True)                │
+│   244 │   │                                                                 │
+│   245 │   │   slices = slice_segments(segments, self.slice_chars)           │
+│ > 246 │   │   partials = self._map(slices, summary_dir)                     │
+│   247 │   │   markdown = self._reduce(partials, title=title or "")          │
+│   248 │   │   if not validate_sections(markdown):                           │
+│   249 │   │   │   raise RuntimeError("reduce                                │
+│       结果未通过六段式完整性校验（缺标题或顺序错误），未落盘")              │
+│                                                                             │
+│ D:\kimi\Workspaces\videoSummary\src\videosummary\summarize\openai_compat.py │
+│ :293 in _map                                                                │
+│                                                                             │
+│   290 │   │   futures = {pool.submit(work, i, s): i for i, s in             │
+│       enumerate(slices)}                                                    │
+│   291 │   │   try:                                                          │
+│   292 │   │   │   for future in as_completed(futures):                      │
+│ > 293 │   │   │   │   results[futures[future]] = future.result()  #         │
+│       按片序回填，与完成顺序无关                                            │
+│   294 │   │   except BaseException:                                         │
+│   295 │   │   │   # 中断语义（§4.3                                          │
+│       并发模型，CR-M2-02）：排队片取消；在飞片执行完并正常                  │
+│   296 │   │   │   # 落盘（其 partial 有效，resume                           │
+│       可复用）；进程终止时才随进程作废                                      │
+│                                                                             │
+│ C:\Users\awei98\AppData\Local\Programs\Python\Python313\Lib\concurrent\futu │
+│ res\_base.py:449 in result                                                  │
+│                                                                             │
+│   446 │   │   │   │   if self._state in [CANCELLED,                         │
+│       CANCELLED_AND_NOTIFIED]:                                              │
+│   447 │   │   │   │   │   raise CancelledError()                            │
+│   448 │   │   │   │   elif self._state == FINISHED:                         │
+│ > 449 │   │   │   │   │   return self.__get_result()                        │
+│   450 │   │   │   │                                                         │
+│   451 │   │   │   │   self._condition.wait(timeout)                         │
+│   452                                                                       │
+│                                                                             │
+│ C:\Users\awei98\AppData\Local\Programs\Python\Python313\Lib\concurrent\futu │
+│ res\_base.py:401 in __get_result                                            │
+│                                                                             │
+│   398 │   def __get_result(self):                                           │
+│   399 │   │   if self._exception is not None:                               │
+│   400 │   │   │   try:                                                      │
+│ > 401 │   │   │   │   raise self._exception                                 │
+│   402 │   │   │   finally:                                                  │
+│   403 │   │   │   │   # Break a reference cycle with the exception in       │
+│       self._exception                                                       │
+│   404 │   │   │   │   self = None                                           │
+│                                                                             │
+│ C:\Users\awei98\AppData\Local\Programs\Python\Python313\Lib\concurrent\futu │
+│ res\thread.py:59 in run                                                     │
+│                                                                             │
+│    56 │   │   │   return                                                    │
+│    57 │   │                                                                 │
+│    58 │   │   try:                                                          │
+│ >  59 │   │   │   result = self.fn(*self.args, **self.kwargs)               │
+│    60 │   │   except BaseException as exc:                                  │
+│    61 │   │   │   self.future.set_exception(exc)                            │
+│    62 │   │   │   # Break a reference cycle with the exception 'exc'        │
+│                                                                             │
+│ D:\kimi\Workspaces\videoSummary\src\videosummary\summarize\openai_compat.py │
+│ :282 in work                                                                │
+│                                                                             │
+│   279 │   │   │   if self._chat_fn is not None:                             │
+│   280 │   │   │   │   text = self._chat_fn(prompt)  #                       │
+│       纯逻辑缝：无重试、无调用级事件                                        │
+│   281 │   │   │   else:                                                     │
+│ > 282 │   │   │   │   text = self._call_llm(                                │
+│   283 │   │   │   │   │   prompt, kind="map", slice_index=index,            │
+│       slice_count=len(slices)                                               │
+│   284 │   │   │   │   )                                                     │
+│   285 │   │   │   _atomic_write(cache, json.dumps({"key": key, "text":      │
+│       text}, ensure_ascii=False))                                           │
+│                                                                             │
+│ D:\kimi\Workspaces\videoSummary\src\videosummary\summarize\openai_compat.py │
+│ :453 in _call_llm                                                           │
+│                                                                             │
+│   450 │   │   │   │   │   │      error_kind="http_4xx")                     │
+│   451 │   │   │   raise RuntimeError(f"LLM 请求失败（{location}，HTTP       │
+│       {resp.status_code}，不重试）")                                        │
+│   452 │   │                                                                 │
+│ > 453 │   │   raise RuntimeError(                                           │
+│   454 │   │   │   f"LLM 请求重试耗尽（{location}，{self.config.max_retries} │
+│       次，{last_kind}）：{last_error}"                                      │
+│   455 │   │   )                                                             │
+│   456                                                                       │
+└─────────────────────────────────────────────────────────────────────────────┘
+RuntimeError: LLM 请求重试耗尽（片 6/7，3 次，timeout）：The read operation 
+timed out

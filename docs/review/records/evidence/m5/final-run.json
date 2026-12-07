@@ -1,0 +1,28 @@
+{
+  "source": "https://www.bilibili.com/list/watchlater/?bvid=BV139bD6gEa8&oid=117104095268420&watchlater_cfg=%7B%22viewed%22%3A0,%22key%22%3A%22%22,%22asc%22%3Afalse%7D&spm_id_from=333.881.0.0&vd_source=12fe2e6d036ca7adfb7c3c71462e0f94",
+  "source_kind": "url",
+  "title": "Pi 大道至简，超越Codex和Claude Code的极简Agent，保姆级全攻略， 一期视频精通",
+  "duration_seconds": 2677.701938,
+  "language": "auto",
+  "hotwords": null,
+  "segmenter": {
+    "name": "fixed_overlap",
+    "chunk_seconds": 600,
+    "overlap_seconds": 5
+  },
+  "backend": "funasr",
+  "device": "cpu",
+  "created_at": "2026-12-07T13:15:56.437357+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.13",
+  "chunk_count": 5,
+  "params": {
+    "chunk_seconds": 600,
+    "overlap_seconds": 5,
+    "language": null,
+    "hotwords": null,
+    "summarize": true
+  },
+  "llm_model": "MiniMax-M3.1-Flash",
+  "status": "done"
+}

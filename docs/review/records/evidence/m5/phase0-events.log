@@ -1,0 +1,6 @@
+{"v": 1, "ts": "2026-12-07T12:16:11.661691+00:00", "run_id": "20261207-121611-790e", "seq": 1, "event_type": "stage", "stage": "downloading", "detail": "复用已有媒体: source.mp4"}
+{"v": 1, "ts": "2026-12-07T12:16:11.662075+00:00", "run_id": "20261207-121611-790e", "seq": 2, "event_type": "stage", "stage": "normalizing", "detail": "复用 audio.wav（2677.7s）"}
+{"v": 1, "ts": "2026-12-07T12:16:11.662335+00:00", "run_id": "20261207-121611-790e", "seq": 3, "event_type": "stage", "stage": "segmenting", "detail": "5 块，每块 600s+5s 重叠"}
+{"v": 1, "ts": "2026-12-07T12:16:11.912335+00:00", "run_id": "20261207-121611-790e", "seq": 4, "event_type": "stage", "stage": "transcribing", "detail": "识别完成，共 1155 句"}
+{"v": 1, "ts": "2026-12-07T12:16:11.930026+00:00", "run_id": "20261207-121611-790e", "seq": 5, "event_type": "stage", "stage": "summarizing", "detail": "复用已有 summary.md（summary_key 一致）"}
+{"v": 1, "ts": "2026-12-07T12:16:12.007902+00:00", "run_id": "20261207-121611-790e", "seq": 6, "event_type": "stage", "stage": "done", "detail": "C:\\Users\\awei98\\.videosummary\\jobs\\20261207-170842-5uho\\transcript.txt"}

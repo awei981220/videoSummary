@@ -1,0 +1,16 @@
+{
+  "status": "failed",
+  "failed_stage": "summarizing",
+  "error": "LLM 请求重试耗尽（片 6/7，3 次，timeout）：The read operation timed out",
+  "source": "https://www.bilibili.com/list/watchlater/?bvid=BV139bD6gEa8&oid=117104095268420&watchlater_cfg=%7B%22viewed%22%3A0,%22key%22%3A%22%22,%22asc%22%3Afalse%7D&spm_id_from=333.881.0.0&vd_source=12fe2e6d036ca7adfb7c3c71462e0f94",
+  "created_at": "2026-12-07T13:11:18.297982+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.13",
+  "params": {
+    "chunk_seconds": 600,
+    "overlap_seconds": 5,
+    "language": null,
+    "hotwords": null,
+    "summarize": true
+  }
+}

@@ -1,0 +1,14 @@
+续跑任务: https://www.bilibili.com/list/watchlater/?bvid=BV139bD6gEa8&oid=117104095268420&watchlater_cfg=%7B%22viewed%22%3A0,%22key%22%3A%22%22,%22asc%22%3Afalse%7D&spm_id_from=333.881.0.0&vd_source=12fe2e6d036ca7adfb7c3c71462e0f94
+[下载/读取] 复用已有媒体: source.mp4
+[音频归一化] 复用 audio.wav（2677.7s）
+[分块] 5 块，每块 600s+5s 重叠
+[语音识别] 识别完成，共 1155 句
+[摘要] map-reduce 摘要中…
+[摘要] LLM map（片 7/7）第 1 次请求成功（51.0s）
+[摘要] LLM reduce（reduce）第 1 次请求将重试（180.3s），错误类型 timeout，1s 后重试
+[摘要] LLM reduce（reduce）第 2 次请求将重试（180.3s），错误类型 timeout，2s 后重试
+[摘要] LLM reduce（reduce）第 3 次请求将重试（180.3s），错误类型 timeout，4s 后重试
+[摘要] LLM reduce（reduce）第 4 次请求成功（148.5s）
+[摘要] 摘要完成：summary.md
+[完成] C:\Users\awei98\.videosummary\jobs\20261207-170842-5uho\transcript.txt
+逐字稿: C:\Users\awei98\.videosummary\jobs\20261207-170842-5uho\transcript.txt
