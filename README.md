@@ -34,13 +34,16 @@ v2s serve
 # 只需一次：安装本项目到 venv
 & "$HOME\.cache\video-to-summary\venv\Scripts\python.exe" -m pip install -e D:\kimi\Workspaces\videoSummary
 
-# 之后每次使用（任何目录）：
+# 之后每次使用，两种方式任选其一：
+
+# 方式 A：不激活 venv，直接调入口（推荐，任意目录可用）
 & "$HOME\.cache\video-to-summary\venv\Scripts\v2s.exe" doctor
 & "$HOME\.cache\video-to-summary\venv\Scripts\v2s.exe" serve
 
-# 或者激活 venv 后直接敲 v2s（每次新开窗口激活一次）：
+# 方式 B：先激活 venv 再敲 v2s（每个新窗口激活一次）
 & "$HOME\.cache\video-to-summary\venv\Scripts\Activate.ps1"
 v2s doctor
+v2s serve
 # 若激活脚本被策略拦截：Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 

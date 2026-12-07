@@ -13,3 +13,9 @@ Thumbs.db
 .idea/
 .vscode/
 .acceptance/
+
+# 个人/本地文件，不入库
+docs/邵奕伟-简历.md
+docs/PROJECT_OVERVIEW_INTERVIEW.md
+uv.lock
+.preview-jobs/
