@@ -143,6 +143,19 @@ class _RetryableError(Exception):
     """网络错误 / 超时 / 429 / 5xx，可按退避策略重试。"""
 
 
+def _httpx_timeout(read_timeout: float | None):
+    """构造 httpx 超时对象（DR-M5-P1-03；P2-01 固定 30s 语义）。
+
+    read = 传入值（随 attempt 递增的读超时）；connect/write/pool **固定 30s**——
+    不随 base 收缩（timeout_seconds=1 的 fail-fast 只作用于 read），
+    也不随 attempt 放大（慢生成窗口只给 read 阶段）。
+    """
+    import httpx  # 惰性导入：纯逻辑测试经 chat_fn/transport 注入，不强依赖 httpx
+
+    t = float(read_timeout) if read_timeout is not None else 30.0
+    return httpx.Timeout(connect=30.0, read=t, write=30.0, pool=30.0)
+
+
 def _attempt_timeout(base: float, attempt: int) -> float:
     """第 n 次尝试的读超时：min(base × n, 2 × base)（v1.18 封顶，DR-M5-P1-02）。
 
@@ -162,14 +175,8 @@ class _HttpxTransport:
         import httpx  # 惰性导入：纯逻辑测试经 chat_fn/transport 注入，不强依赖 httpx 安装
 
         try:
-            # DR-M5-P1-03：传入值为「读超时」（随 attempt 递增）；connect/write/pool
-            # 固定 30s，避免慢生成把连接/写阶段也放大。
-            t = float(timeout) if timeout is not None else 30.0
-            return httpx.request(
-                method, url, headers=headers, json=json,
-                timeout=httpx.Timeout(connect=min(t, 30.0), read=t,
-                                      write=min(t, 30.0), pool=min(t, 30.0)),
-            )
+            return httpx.request(method, url, headers=headers, json=json,
+                                 timeout=_httpx_timeout(timeout))
         except httpx.TimeoutException as exc:
             raise TimeoutError(str(exc)) from exc
 

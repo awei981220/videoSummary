@@ -445,6 +445,18 @@ class TestSummarizerLevel(unittest.TestCase):
         self.assertEqual(llm[0]["error_kind"], "empty_content")
         self.assertEqual(sleeps, [1.0])
 
+    # ---- P2-01：connect/write/pool 固定 30s（不随 base 收缩/attempt 放大）----
+    def test_httpx_timeout_semantics(self):
+        from videosummary.summarize.openai_compat import _httpx_timeout
+
+        t1 = _httpx_timeout(1.0)  # A2 phase3 场景：base=1 的 fail-fast
+        self.assertEqual(t1.read, 1.0)
+        for phase in (t1.connect, t1.write, t1.pool):
+            self.assertEqual(phase, 30.0)  # 固定，不随 base 收缩
+        t4 = _httpx_timeout(240.0)  # base=120 的第 4 次尝试（封顶后 read 窗口）
+        self.assertEqual(t4.read, 240.0)
+        self.assertEqual(t4.connect, 30.0)  # 不随 attempt 放大
+
     # ---- v1.18：读超时按 attempt 递增、封顶 2×base（DR-M5-P1-02）----
     def test_timeout_escalates_capped(self):
         transport = FakeTransport()
