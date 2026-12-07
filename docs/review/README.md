@@ -17,11 +17,11 @@
 
 | 门禁 | 轮次 | 结论 | 阻断项 | 报告 |
 |---|---|---|---|---|
-| M5 Gate D 设计/需求 | M5-R1 / 3 | **不通过** | Major 4（DR-M5-01/02/03/04）；Minor 3 | [`M5-R1-design-review.md`](records/M5-R1-design-review.md) |
+| M5 Gate D 设计/需求 | M5-R2 / 3 | **不通过** | Major 1（DR-M5-08 生产 event_hook/writer 桥接）；Minor 2 | [`M5-R2-design-review.md`](records/M5-R2-design-review.md) |
 
-基线：[`M5-R1-baseline.md`](records/M5-R1-baseline.md)。M5 设计 v1.13 当前在工作区（未提交）；M1–M4 已完成。
+基线：[`M5-R2-baseline.md`](records/M5-R2-baseline.md)。M5 设计 v1.14 工作区未提交；M1–M4 已完成。
 
-**M5 下一动作**：设计方提交 `M5-R1-design-response.md` 并修订 `docs/DESIGN.md` v1.14，重点闭合重试/429 注入缝、events.log 版本化结构化 schema + run_id、reduce 事件、错误脱敏；然后进入 **M5-R2**。
+**M5 下一动作**：设计方提交 `M5-R2-design-response.md` 并修订 `docs/DESIGN.md` v1.15，写死默认 summarizer 的 `event_hook`→`event_writer` 结构化事件桥接、event_hook 异常/线程纪律、失败终态事件路径；然后进入 **M5-R3**（最后一轮）。
 
 ## M4 状态（2026-11-24，已收口）
 
