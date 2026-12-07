@@ -19,12 +19,14 @@
 |---|---|---|---|---|
 | M5 Gate D 设计/需求 | M5-R3 / 3 | **通过（带 1 个 Minor 条件）** | DR-M5-11 留 Gate C | [`M5-R3-design-review.md`](records/M5-R3-design-review.md) |
 | M5 Gate C 代码合规 | M5-C2 / 3 | **通过（带 2 个 Minor 条件）** | CR-M5-05/06 留 Gate A/文档同步 | [`M5-C2-code-review.md`](records/M5-C2-code-review.md) |
-| M5 Gate A 验收 | M5-A1 / 3 | **通过（历史基线）** | 1 Minor + 2 Advisory；v1.17 后需 A2 | [`M5-A1-acceptance-review.md`](records/M5-A1-acceptance-review.md) |
-| M5 收口修订评审 | M5-P1 | **不通过** | Major 2（P1-01/02）；Minor 2 | [`M5-P1-design-review.md`](records/M5-P1-design-review.md) |
+| M5 Gate A 验收 | M5-A1 / 3 | **通过（历史基线）** | A1 为 v1.16；当前行为由 A2/P2 重验 | [`M5-A1-acceptance-review.md`](records/M5-A1-acceptance-review.md) |
+| M5 收口修订评审 | M5-P2 | **通过（2 Minor + 1 Advisory）** | 0 Major；P2-01/02 后续 | [`M5-P2-design-review.md`](records/M5-P2-design-review.md) |
 
-基线：[`M5-P1-baseline.md`](records/M5-P1-baseline.md)。M5-A1 通过的是 v1.16/`ba9dc6d`；v1.17 改动 timeout/空内容后不能直接沿用，M5 **当前未最终收口**。
+基线：[`M5-P2-baseline.md`](records/M5-P2-baseline.md)。**M5 已完成并收口**（设计 v1.18 / 代码 `1ca7d9a` / A2 证据 `ed88072`）。M5-A1 为 v1.16 历史验收，A2 为当前行为。
 
-**M5 下一动作**：v1.18 给 timeout 递增加总上限/总预算并澄清 read/overall 语义；补 M5-A2 真实 phase3/4a/4b 证据，或回退行为变更；然后重新确认 M5 收口。
+后续维护：P2-01 `_HttpxTransport` connect/write/pool 固定 30s 语义、P2-02 A2 行数更正；P2-03 空内容无 v1.18 真实样本（如实记录）。均不阻断 M5。
+
+**M1–M5 全部完成**；后续为发布/维护。
 
 ## M4 状态（2026-11-24，已收口）
 
