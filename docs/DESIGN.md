@@ -1,6 +1,6 @@
 # videoSummary 设计文档（MVP v0.1）
 
-> 版本：1.15 ｜ 状态：M5-R2 评审修订（落实 DR-M5-08~10，待 Gate D R3 复审） ｜ 2026-12-07
+> 版本：1.16 ｜ 状态：M5 Gate C 通过（R2），条件落实：error_kind 补 invalid_response（CR-M5-05） ｜ 2026-12-07
 > 前身：Kimi skill「video-to-summary」（已验证技术链路，本设计为其项目化）
 > v1.0 基线：`sha256:2dbf827498d3370269b671f8babc51c1360da15eeb6c70401bbd326ef8a67e2d`
 > v1.1 基线：`sha256:b416515c052811f10628f7af5d8c9f71502b30b30734a8c8f952f7e2c1ca71a1`
@@ -17,10 +17,19 @@
 > v1.12 基线：`sha256:832e456ecac9ac979909c5771cde1a59bb2bf1766dcb2c7e77ebce10603d0c9b`
 > v1.13 基线：`sha256:d3715e0f522e478169fac3e20ded71fdefd0c9bc8d8485f4d2cff6239e6204c6`
 > v1.14 基线：`sha256:4341a892de591d5d7ebabacca73c97899f6ac3c8f6c1f26f6623f1ad8153c175`
+> v1.15 基线：`sha256:ed0e5f669d80d3cfb1f161948584cd6933b5c1ccd4f9280b63dcab35ec6a5f80`
 
 ## 0. 变更说明（依 R-13）
 
-### 0.1 v1.14 → v1.15 变更清单（M5-R2 评审修订）
+### 0.1 v1.15 → v1.16 变更清单（M5 Gate C 条件落实，不重开设计门）
+
+| # | 章节 | 变更内容 | 对应 Finding |
+|---|---|---|---|
+| 1 | §4.3 | `error_kind` enum 增补 `invalid_response`（HTTP 200 但响应体非法/缺 `choices`/`message`——请求已发生、响应不可用，不归入 transport/timeout/http_*） | CR-M5-05 |
+
+影响分析：契约补枚举值，代码行为已在 `02ef1f7` 落地并经 M5-C2 复核通过，无需求方向变化；M1–M4 已验收行为不变。来源：`docs/review/records/M5-C2-code-review.md` 剩余 Minor 条件；逐条响应见 `docs/review/records/M5-C2-code-response.md`。
+
+### 0.2 v1.14 → v1.15 变更清单（M5-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -30,7 +39,7 @@
 
 影响分析：仅补 M5 的事件桥接与默认路径接线，无需求方向变化；`on_event` 签名与 SSE 契约不变；M1–M4 已验收行为不变；受影响代码模块同 v1.13 清单。逐条响应见 `docs/review/records/M5-R2-design-response.md`。
 
-### 0.2 v1.13 → v1.14 变更清单（M5-R1 评审修订）
+### 0.3 v1.13 → v1.14 变更清单（M5-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -44,7 +53,7 @@
 
 影响分析：仅修订 M5 增量的 schema、注入缝与脱敏口径，无需求方向变化；M1–M4 已验收行为不变；受影响代码模块同 v1.13 清单（`pipeline.py` / `summarize/openai_compat.py` / `config.py` / `tests/`），`storage/jobs.py`、`web/` 不变。逐条响应见 `docs/review/records/M5-R1-design-response.md`。
 
-### 0.3 v1.12 → v1.13 变更清单（M5 设计增量：可观测性与鲁棒性）
+### 0.4 v1.12 → v1.13 变更清单（M5 设计增量：可观测性与鲁棒性）
 
 > 背景（真实故障驱动）：2026-12-07 一个 44 分钟 B 站视频任务（`20261207-170842-5uho`）在摘要阶段因 LLM read timeout 重试耗尽失败。事后产物中只有 `job.json` 的最终 error 字符串，重试过程、失败片定位、各阶段时间线均无记录，只能靠 partial 缓存 mtime 人工反推。本增量补齐可追溯性与摘要鲁棒性。
 
@@ -59,7 +68,7 @@
 
 影响分析：新增 M5 可观测性契约，不改 M1–M4 已验收行为——`on_event` 钩子签名不变（终态也发事件、落盘由包装器负责）、SSE 事件类型不变（LLM 事件经 summarizing 的 detail 透出）、续跑契约与缓存键不变（`events.log` 为旁路日志，不参与产物有效性校验）；受影响代码模块 `pipeline.py`（事件持久化包装、终态事件、失败 run.json）、`summarize/openai_compat.py`（event_hook、Retry-After、error 片定位）、`config.py`（超时默认值）、`tests/`（新增用例）；`storage/jobs.py`、`web/` 不变。新增需求的 D-xx 编号由评审方维护需求索引（REQUIREMENTS.md）时分配。
 
-### 0.4 v1.11 → v1.12 变更清单（M4-R1 评审修订）
+### 0.5 v1.11 → v1.12 变更清单（M4-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -72,7 +81,7 @@
 
 影响分析：均为 M4 增量（§4.6/§6.4）内部修订；M1–M3 已验收行为不变；§2 决策方向不变（仅回环、无认证、单 Worker 串行）。
 
-### 0.5 v1.10 → v1.11 变更清单（M4 设计增量）
+### 0.6 v1.10 → v1.11 变更清单（M4 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -85,7 +94,7 @@
 
 影响分析：新增 M4 的 Web 服务契约；不改变 M1–M3 已验收行为（CLI/内核/环境契约不变，`run_pipeline` 作为唯一内核被服务层复用）；受影响代码模块为新增 `web/` 包、`cli.py`（serve 命令）、`pyproject.toml`（fastapi/uvicorn 依赖与静态页 package data）；D-16 落地，其余 D-xx 不变。
 
-### 0.6 v1.9 → v1.10 变更清单（M3-R2 评审修订）
+### 0.7 v1.9 → v1.10 变更清单（M3-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -96,7 +105,7 @@
 
 影响分析：仅澄清 M3 验收场景的解释器口径与 doctor 退出码语义，沿用 DR-M3-03 已定的「fail fast + 重启命令、不跨解释器转发」契约，无需求方向变化；受影响代码模块不变（doctor 报告文案细化）；M1/M2 已验收行为不变。
 
-### 0.7 v1.8 → v1.9 变更清单（M3-R1 评审修订）
+### 0.8 v1.8 → v1.9 变更清单（M3-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -109,7 +118,7 @@
 
 影响分析：仅收紧 M3 契约与验收可执行性，无需求方向变化；D-15/D-17 语义收紧；受影响代码模块增加 `deps.py`（下载器/解释器探测）、`cli.py`（doctor）；M1/M2 已验收行为不变。
 
-### 0.8 v1.7 → v1.8 变更清单（M3 设计增量）
+### 0.9 v1.7 → v1.8 变更清单（M3 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -121,7 +130,7 @@
 
 影响分析：新增 M3 的 CLI 与打包契约，并落实 M2 留项（AR-M2-01、CR-M2-01 打包侧）；不改变 M1/M2 已验收的运行时行为；受影响代码模块 `cli.py`（doctor 命令）、`deps.py`（检测/自愈）、`summarize/openai_compat.py`（模板解析顺序）、`pyproject.toml`（package data）、`prompts/`（迁移）；D-12（结构）、D-17（环境契约）语义扩展，其余 D-xx 不变。
 
-### 0.9 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
+### 0.10 v1.6 → v1.7 变更清单（M2 Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -129,7 +138,7 @@
 
 影响分析：仅措辞澄清，与 v1.4 以来的 partial 复用契约一致；代码按此实现（`shutdown(wait=True, cancel_futures=True)`）。其余 4 个 Gate C 条件（CR-M2-01/03/04/05）为实现层修补，无设计语义变化。
 
-### 0.10 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
+### 0.11 v1.5 → v1.6 变更清单（Gate C 条件落实，不重开设计门）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -138,7 +147,7 @@
 
 影响分析：仅明确验收 fixture 的构造入口与第 3 条的 fixture 映射，无任何契约变化；M2 Gate D 结论（v1.5 APPROVED）不受影响。
 
-### 0.11 v1.4 → v1.5 变更清单（M2-R2 评审修订）
+### 0.12 v1.4 → v1.5 变更清单（M2-R2 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -149,7 +158,7 @@
 
 影响分析：仅修补 M2 验收可执行性与缓存键口径，无需求方向变化；D-11/D-14 语义不变（验收方式收紧）；受影响代码模块同 v1.4 清单，另含 `tests/` 新增 M2 fixture 生成器；M1 已验收行为不变。
 
-### 0.12 v1.3 → v1.4 变更清单（M2-R1 评审修订）
+### 0.13 v1.3 → v1.4 变更清单（M2-R1 评审修订）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -162,7 +171,7 @@
 
 影响分析：仅收紧 M2 摘要链路契约，无需求方向变化；D-03/D-11/D-14 语义收紧，其余 D-xx 不变；受影响代码模块同 v1.3 清单，另含 `pipeline.py` 的 `summarizer` 注入参数与 CLI 的 `--no-summary` 优先级落实；M1 已验收行为不变。
 
-### 0.13 v1.2 → v1.3 变更清单（M2 设计增量）
+### 0.14 v1.2 → v1.3 变更清单（M2 设计增量）
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -175,7 +184,7 @@
 
 影响分析：仅新增 M2 摘要链路契约，不改变 M1 已验收的五阶段内核与续跑语义；受影响代码模块 `summarize/base.py`（新增 Protocol）、`summarize/openai_compat.py`（实现）、`pipeline.py`（summarize 阶段编排与补摘要入口）、`config.py`（`[llm]` 表与环境变量）、`prompts/`（新增模板）、`storage/jobs.py`（不改动，params 沿用 `summarize` 字段）；D-11（六段式）、D-14（M2 验收单）语义收紧为可自动化判定，其余 D-xx 不变。M1 已验收产物不受影响（v1.2 行为全部保留）。
 
-### 0.14 v1.1 → v1.2 变更清单
+### 0.15 v1.1 → v1.2 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -184,7 +193,7 @@
 
 影响分析：仅澄清 §4.1.1 的规则优先级与字段口径，不改变 R1 已确认的续跑目标；受影响代码模块 `segment/fixed_overlap.py`（sidecar 字段与校验）、`asr/funasr_local.py`（缓存键纳入块内容哈希）、`audio/ffmpeg.py`（内容哈希工具）；无 D-xx 语义变化。
 
-### 0.15 v1.0 → v1.1 变更清单
+### 0.16 v1.0 → v1.1 变更清单
 
 | # | 章节 | 变更内容 | 对应 Finding |
 |---|---|---|---|
@@ -199,7 +208,7 @@
 | 9 | §6 | M1 内容改为“五阶段内核”；四个里程碑全部补“输入→命令→期望→判定”验收单 | DR-03 / DR-05 |
 | 10 | §7 | 风险条 1 展开为 M3 环境契约：检测顺序、自愈动作、失败提示、目录关系 | DR-07 |
 
-### 0.16 v1.0 → v1.1 影响分析
+### 0.17 v1.0 → v1.1 影响分析
 
 - **受影响 D-xx**：D-08（接口清单明确为五个）、D-09（任务模型补续跑契约）、D-11（六段式与切片定义）、D-13（M1 范围与验收单）、D-14（M2 验收单）、D-17（环境契约）。均为澄清与收紧，无需求方向变化；D-01–D-07、D-10、D-12、D-15、D-16 语义不变。
 - **受影响代码模块**：`storage/jobs.py`（params 持久化）、`pipeline.py`（续跑起点检测、source 冲突 fail fast、M1 摘要跳过）、`segment/base.py`（契约补全）、`segment/fixed_overlap.py`（sidecar 校验）、`asr/funasr_local.py`（回退段夹取信任区）、`audio/base.py`（新增 Audio Protocol）、`ingest/ytdlp.py`（临时文件排除与校验）、`config.py`（tomli 回退）、`cli.py`（resume 读 params）、`README.md`（摘要行为表述）。
@@ -383,7 +392,7 @@ v0.3 的 VAD 感知切分（静音点下刀）作为另一个 Segmenter 实现�
 **LLM 调用级事件（v1.13 新增；v1.14 修订，DR-M5-01/03/04/05）**：
 
 - **注入缝（DR-M5-01/06）**：`OpenAICompatSummarizer(cfg, language, event_hook=None, transport=None, sleep_fn=None)`。`transport` 为可注入 HTTP 层（`transport(method, url, headers, json, timeout) -> 响应（status_code/headers/json()/text）`，默认 httpx 实现）；**重试循环留在生产代码**，fake transport 返回 429/5xx/抛超时即走生产重试路径（验收 A2/A3 的注入层级）；`sleep_fn` 默认 `time.sleep`，验收注入记录实际等待；`chat_fn` 保留为**无重试的纯逻辑缝**（不进重试循环，仅用于六段式/模板等逻辑验收）。`event_hook(event: dict) -> None` 收结构化事件（§4.1 schema 的 LLM 字段），默认 `None` 不发事件；summarizer 调用 hook 时**捕获其一切异常**（旁路纪律，DR-M5-09）；hook 会被 map 工作线程并发调用，实现须可重入/线程安全。
-- **事件字段**：每次 LLM 请求结束发一条（成功 / 将重试 / 放弃各一条），作为 `events.log` 的 `event_type="llm"` 行：`{kind: map|reduce, slice_index, slice_count, attempt, result: ok|retry|giveup, elapsed_s, wait_s?, error_kind?}`。`kind="map"` 时 `slice_index/slice_count` 为片定位；**`kind="reduce"` 时两者为 null（DR-M5-03）**——reduce 也是一次 LLM 请求，超时/429 同样逐条可见。`elapsed_s` 为**单次请求耗时**（发出至响应/异常，不含退避等待，DR-M5-05）；`wait_s` 仅 `result=retry` 时给出本次退避秒数；`error_kind` ∈ `timeout` / `http_429` / `http_5xx` / `transport` / `http_4xx`。
+- **事件字段**：每次 LLM 请求结束发一条（成功 / 将重试 / 放弃各一条），作为 `events.log` 的 `event_type="llm"` 行：`{kind: map|reduce, slice_index, slice_count, attempt, result: ok|retry|giveup, elapsed_s, wait_s?, error_kind?}`。`kind="map"` 时 `slice_index/slice_count` 为片定位；**`kind="reduce"` 时两者为 null（DR-M5-03）**——reduce 也是一次 LLM 请求，超时/429 同样逐条可见。`elapsed_s` 为**单次请求耗时**（发出至响应/异常，不含退避等待，DR-M5-05）；`wait_s` 仅 `result=retry` 时给出本次退避秒数；`error_kind` ∈ `timeout` / `http_429` / `http_5xx` / `transport` / `http_4xx` / `invalid_response`（v1.16 增补，CR-M5-05：HTTP 200 但响应体非法/缺字段——请求已发生、响应不可用，不归入 transport）。
 - **透出路径**：事件发给 pipeline 注入的 `event_hook`，由 §4.1 的 EventSink 补 `v/ts/run_id/seq`、落盘 `events.log`、并经 `on_event`（stage=summarizing，`detail` 为单行人类可读文本）透出；Web 端随 SSE 的 summarizing 阶段 detail 自然透出，**不新增 SSE 事件类型**。
 - **脱敏（DR-M5-04）**：事件只含错误类型与状态码，**不含响应体与任何请求/响应头**（密钥纪律不变）。
 

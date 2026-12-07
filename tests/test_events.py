@@ -329,6 +329,20 @@ class TestEventsPipeline(unittest.TestCase):
         self.assertEqual(len(giveups), 1)
         self.assertEqual(giveups[0]["error_kind"], "invalid_response")
 
+    # ---- CR-M5-06：map 并发 + 默认 writer 落盘——每行可解析、seq 与行序一致 ----
+    def test_concurrent_map_events_log_integrity(self):
+        transport = FakeTransport()  # 全部 ok；map_workers=4 并发产 LLM 事件
+        run_pipeline(str(self.media), self.out, asr_backend=LongMockASR(),
+                     summarizer=_summarizer(transport, map_workers=4))
+        log = self.out / "events.log"
+        raw_lines = [ln for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        events = read_events(log)
+        self.assertEqual(len(events), len(raw_lines))  # 每行均可解析（无交错/截断）
+        self.assertEqual([e["seq"] for e in events], list(range(1, len(events) + 1)))  # seq 与行序一致
+        llm = [e for e in events if e["event_type"] == "llm"]
+        self.assertEqual(len([e for e in llm if e["kind"] == "map"]), 5)  # 5 片各 1 次 ok
+        self.assertEqual(len([e for e in llm if e["kind"] == "reduce"]), 1)
+
 
 class TestSummarizerLevel(unittest.TestCase):
     """summarizer 级用例（无需 ffmpeg）：429 / 默认值。"""
