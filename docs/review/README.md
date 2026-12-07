@@ -19,11 +19,11 @@
 |---|---|---|---|---|
 | M5 Gate D 设计/需求 | M5-R3 / 3 | **通过（带 1 个 Minor 条件）** | DR-M5-11 留 Gate C | [`M5-R3-design-review.md`](records/M5-R3-design-review.md) |
 | M5 Gate C 代码合规 | M5-C2 / 3 | **通过（带 2 个 Minor 条件）** | CR-M5-05/06 留 Gate A/文档同步 | [`M5-C2-code-review.md`](records/M5-C2-code-review.md) |
-| M5 Gate A 验收 | 未启动 | — | 真实 resume/timeout/恢复未执行 | — |
+| M5 Gate A 验收 | M5-A1 / 3 | **通过（1 Minor + 2 Advisory）** | AR-M5-01 留后续；无 Major | [`M5-A1-acceptance-review.md`](records/M5-A1-acceptance-review.md) |
 
-基线：[`M5-C2-baseline.md`](records/M5-C2-baseline.md)。M5 设计 v1.15 已提交并推送；M1–M4 已完成。
+基线：[`M5-A1-baseline.md`](records/M5-A1-baseline.md)。**M5 已完成并收口**（设计 v1.16 / 代码 `ba9dc6d` / 证据 `58b1298`）。M1–M5 全部完成。
 
-**M5 下一动作**：更新 DESIGN 的 `error_kind` enum（`invalid_response`），执行 Gate A 三步（正常 resume → timeout=1 失败 → 恢复补片），核对 events.log/run.json/无密钥；证据归档 `evidence/m5/`。
+Minor/Advisory：AR-M5-01 错误文本口径；AR-M5-02 空内容 giveup；AR-M5-03 reduce 延迟方差。均为后续维护项，不阻断 M5。
 
 ## M4 状态（2026-11-24，已收口）
 
