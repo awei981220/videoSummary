@@ -318,8 +318,13 @@ class OpenAICompatSummarizer:
 
     def _emit_llm(self, *, kind: str, attempt: int, result: str, elapsed_s: float,
                   slice_index: int | None = None, slice_count: int | None = None,
-                  wait_s: float | None = None, error_kind: str | None = None) -> None:
-        """每次 LLM 请求结束发一条事件；hook 的一切异常吞掉（旁路，DR-M5-09）。"""
+                  wait_s: float | None = None, error_kind: str | None = None,
+                  raw_error: str | None = None) -> None:
+        """每次 LLM 请求结束发一条事件；hook 的一切异常吞掉（旁路，DR-M5-09）。
+
+        raw_error（AR-M5-01）：仅 giveup 时传入——底层 provider 异常原文只进
+        事件 detail（终端/透出路径），持久化 error 字段保持收敛口径。
+        """
         hook = self.event_hook
         if hook is None:
             return
@@ -344,6 +349,8 @@ class OpenAICompatSummarizer:
             detail += f"，错误类型 {error_kind}"
         if wait_s is not None:
             detail += f"，{wait_s:.0f}s 后重试"
+        if raw_error:
+            detail += f"：{raw_error}"
         event["detail"] = detail
         try:
             hook(event)
@@ -377,7 +384,7 @@ class OpenAICompatSummarizer:
                         "messages": [{"role": "user", "content": prompt}],
                         "max_tokens": self.config.max_tokens,
                     },
-                    timeout=self.config.timeout_seconds,
+                    timeout=self.config.timeout_seconds * attempt,  # v1.17：第 n 次尝试线性递增
                 )
             except Exception as exc:
                 # transport 层异常：TimeoutError → timeout；其余 → transport（契约见 _HttpxTransport）
@@ -393,7 +400,7 @@ class OpenAICompatSummarizer:
                     continue
                 self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
                                attempt=attempt, result="giveup", elapsed_s=elapsed,
-                               error_kind=error_kind)
+                               error_kind=error_kind, raw_error=str(last_error))
                 break
 
             elapsed = time.monotonic() - t0
@@ -410,15 +417,26 @@ class OpenAICompatSummarizer:
                         f"LLM 响应解析失败（{location}，HTTP 200 但响应结构非法）"
                     ) from exc
                 if not content:
+                    # v1.17：空内容按可重试错误处理（Gate A 4a/4b 实证同参数重试大概率恢复）
                     reason = choice.get("finish_reason")
                     hint = (
                         "：输出预算被思考（reasoning）耗尽，请调大 [llm] max_tokens"
                         if reason == "length"
                         else ""
                     )
+                    last_error = _RetryableError(f"空内容（finish_reason={reason}）{hint}")
+                    last_kind = "empty_content"
+                    if attempt <= self.config.max_retries:
+                        wait = float(2 ** (attempt - 1))  # 与 5xx 同口径指数退避
+                        self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
+                                       attempt=attempt, result="retry", elapsed_s=elapsed,
+                                       wait_s=wait, error_kind="empty_content")
+                        self._sleep(wait)
+                        continue
                     self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
-                                   attempt=attempt, result="giveup", elapsed_s=elapsed)
-                    raise RuntimeError(f"LLM 返回空内容（{location}，finish_reason={reason}）{hint}")
+                                   attempt=attempt, result="giveup", elapsed_s=elapsed,
+                                   error_kind="empty_content", raw_error=str(last_error))
+                    break
                 self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
                                attempt=attempt, result="ok", elapsed_s=elapsed)
                 return content
@@ -441,7 +459,7 @@ class OpenAICompatSummarizer:
                     continue
                 self._emit_llm(kind=kind, slice_index=slice_index, slice_count=slice_count,
                                attempt=attempt, result="giveup", elapsed_s=elapsed,
-                               error_kind=error_kind)
+                               error_kind=error_kind, raw_error=str(last_error))
                 break
 
             # 4xx：不重试；脱敏口径（DR-M5-04）——错误不含响应体
@@ -450,6 +468,8 @@ class OpenAICompatSummarizer:
                            error_kind="http_4xx")
             raise RuntimeError(f"LLM 请求失败（{location}，HTTP {resp.status_code}，不重试）")
 
+        # AR-M5-01：持久化 error 只含类型/定位/次数（v1.17 口径）；底层原文已在
+        # giveup 事件的 detail 透出（终端/事件路径）。
         raise RuntimeError(
-            f"LLM 请求重试耗尽（{location}，{self.config.max_retries} 次，{last_kind}）：{last_error}"
+            f"LLM 请求重试耗尽（{location}，{self.config.max_retries} 次，{last_kind}）"
         )

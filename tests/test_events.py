@@ -41,6 +41,7 @@ from videosummary.summarize.openai_compat import OpenAICompatSummarizer
 
 FAKE_CFG = LLMConfig(base_url="https://example.invalid/v1", api_key="sk-test1234", model="m1")
 SENTINEL = "SENTINEL-XYZ-RESPONSE-BODY"
+RAW_SENTINEL = "RAW-SENTINEL-TIMEOUT-XYZ"  # AR-M5-01：底层原文不得进持久化 error
 
 
 class FakeResp:
@@ -72,12 +73,15 @@ class FakeTransport:
     def __init__(self):
         self.calls: list[tuple[str, int | None]] = []
         self.script: dict[tuple[str, int | None], list] = {}
+        self.timeouts: list[float | None] = []  # v1.17：记录每次请求的 timeout 实参
         self._lock = threading.Lock()
 
     def set_script(self, kind: str, slice_no: int | None, actions: list) -> None:
         self.script[(kind, slice_no)] = list(actions)
 
     def __call__(self, method, url, *, headers=None, json=None, timeout=None):
+        with self._lock:
+            self.timeouts.append(timeout)
         prompt = json["messages"][0]["content"]
         kind = "reduce" if "六段式结构化摘要" in prompt else "map"
         slice_no = None
@@ -343,6 +347,39 @@ class TestEventsPipeline(unittest.TestCase):
         self.assertEqual(len([e for e in llm if e["kind"] == "map"]), 5)  # 5 片各 1 次 ok
         self.assertEqual(len([e for e in llm if e["kind"] == "reduce"]), 1)
 
+    # ---- AR-M5-01：持久化 error 收敛——底层原文只进 giveup 事件 detail ----
+    def test_persisted_error_excludes_raw_exception(self):
+        transport = FakeTransport()
+        transport.set_script("map", 1, [TimeoutError(RAW_SENTINEL)])
+        with self.assertRaises(RuntimeError) as ctx:
+            run_pipeline(str(self.media), self.out, asr_backend=LongMockASR(),
+                         summarizer=_summarizer(transport, max_retries=1))
+        self.assertNotIn(RAW_SENTINEL, str(ctx.exception))  # 抛出消息收敛
+        run_manifest = json.loads((self.out / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(run_manifest["status"], "failed")
+        self.assertNotIn(RAW_SENTINEL, run_manifest["error"])  # 持久化 error 收敛
+        giveups = [e for e in _llm_events(self.out) if e["result"] == "giveup"]
+        self.assertEqual(len(giveups), 1)
+        self.assertEqual(giveups[0]["error_kind"], "timeout")
+        self.assertIn(RAW_SENTINEL, giveups[0]["detail"])  # 原文经事件 detail 透出
+
+    # ---- v1.17：空内容可重试，耗尽后 giveup（error_kind=empty_content）----
+    def test_empty_content_retryable_exhaustion(self):
+        transport = FakeTransport()
+        transport.set_script("map", 1, [FakeResp(200, {"choices": [
+            {"message": {"content": ""}, "finish_reason": "length"}]})])
+        with self.assertRaises(RuntimeError) as ctx:
+            run_pipeline(str(self.media), self.out, asr_backend=LongMockASR(),
+                         summarizer=_summarizer(transport))
+        self.assertIn("empty_content", str(ctx.exception))
+        # 只断言片 1：并发 map 下其他片的 ok 事件属正常噪声（异常经池传播）
+        llm1 = [e for e in _llm_events(self.out) if e["slice_index"] == 0]
+        self.assertEqual([e["result"] for e in llm1], ["retry", "retry", "retry", "giveup"])
+        self.assertTrue(all(e["error_kind"] == "empty_content" for e in llm1))
+        self.assertEqual([e["wait_s"] for e in llm1[:3]], [1.0, 2.0, 4.0])  # 同 5xx 指数退避
+        raw = (self.out / "events.log").read_text(encoding="utf-8")
+        self.assertIn("max_tokens", raw)  # 调参建议经事件 detail 透出
+        self.assertNotIn("sk-test1234", raw)  # 脱敏保持
 
 class TestSummarizerLevel(unittest.TestCase):
     """summarizer 级用例（无需 ffmpeg）：429 / 默认值。"""
@@ -392,6 +429,27 @@ class TestSummarizerLevel(unittest.TestCase):
         llm = [e for e in events if e["kind"] == "map"]
         self.assertEqual(llm[0]["error_kind"], "timeout")
         self.assertEqual(llm[0]["result"], "retry")
+
+    # ---- v1.17：空内容重试后恢复（Gate A 4a/4b 实证的自动化覆盖）----
+    def test_empty_content_recovers_on_retry(self):
+        transport = FakeTransport()
+        transport.set_script("map", 1, [FakeResp(200, {"choices": [
+            {"message": {"content": ""}, "finish_reason": "length"}]}), "ok"])
+        sleeps: list[float] = []
+        events: list[dict] = []
+        _summarizer(transport, sleeps, event_hook=events.append).summarize(
+            self._segments(), self.work_dir)
+        llm = [e for e in events if e["kind"] == "map"]
+        self.assertEqual([e["result"] for e in llm], ["retry", "ok"])
+        self.assertEqual(llm[0]["error_kind"], "empty_content")
+        self.assertEqual(sleeps, [1.0])
+
+    # ---- v1.17：读超时按 attempt 线性递增（timeout_seconds × n）----
+    def test_timeout_escalates_per_attempt(self):
+        transport = FakeTransport()
+        transport.set_script("map", 1, [TimeoutError("t"), TimeoutError("t"), "ok"])
+        _summarizer(transport).summarize(self._segments(), self.work_dir)
+        self.assertEqual(transport.timeouts[:3], [120, 240, 360])  # 默认 120s × 1/2/3
 
     # ---- A7：超时默认值 120s ----
     def test_default_timeout_120(self):
